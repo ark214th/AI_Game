@@ -14,7 +14,11 @@ const FONT = '"Hiragino Maru Gothic ProN","Hiragino Sans","Rounded Mplus 1c",san
 let save;
 try { save = C.normalize(JSON.parse(localStorage.getItem(C.SAVE_KEY) || 'null')); } catch { save = C.newSave(); }
 let hadSave = false;
-try { hadSave = !!localStorage.getItem(C.SAVE_KEY); } catch { /* なにも しない */ }
+try {
+  hadSave = !!localStorage.getItem(C.SAVE_KEY);
+  // バランスを かえる まえの 古い データは けす（さいしょから に なる）
+  for (const k of C.OLD_KEYS) localStorage.removeItem(k);
+} catch { /* なにも しない */ }
 function persist() {
   save.seen = Date.now();
   try { localStorage.setItem(C.SAVE_KEY, JSON.stringify(save)); } catch { /* ほぞん できなくても あそべる */ }
@@ -26,15 +30,54 @@ snd.on = save.sound; snd.musicOn = save.music;
 // ---------- がめん ----------
 const cv = $('world'), ctx = cv.getContext('2d');
 let cssW = 0, cssH = 0, dpr = 1, zoom = 1, tileCv = null;
+// がしつ：2 きれい / 1 ふつう / 0 かるい。うごきが おもいと 自動で 下げる
+let quality = save.lite ? 0 : 1;
+const QDPR = [1, 1.5, 2];
+const COIN_CAP = [150, 220, 260];
+const PART_CAP = [160, 350, 600];
+let vignetteCv = null, feverCv = null;
 function resize() {
   cssW = window.innerWidth; cssH = window.innerHeight;
-  dpr = Math.min(2, window.devicePixelRatio || 1);
+  dpr = Math.min(QDPR[quality], window.devicePixelRatio || 1);
+  vignetteCv = makeVignette('0,0,0', 0.55, 0.35, 0.75);
+  feverCv = makeVignette('255,190,40', 1, 0.4, 0.72);
   cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
   zoom = clamp(Math.min(cssH / 600, cssW / 980), 0.5, 1.6);
-  tileCv = null;
+  tileCv = null; wallTop = null;
   if (gacha.active) sizeGacha();
 }
 window.addEventListener('resize', resize);
+// がめんの ふちを くらく する 絵（ちいさく つくって ひきのばす）
+function makeVignette(rgb, alpha, r0, r1) {
+  const w = 160, h = Math.max(40, Math.round(160 * cssH / Math.max(1, cssW)));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * r0, w / 2, h / 2, Math.max(w, h) * r1);
+  gr.addColorStop(0, `rgba(${rgb},0)`); gr.addColorStop(1, `rgba(${rgb},${alpha})`);
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  return c;
+}
+// ひかりの すじ（1まいだけ つくって おく）
+const beamCv = (() => {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 4;
+  const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 64, 0);
+  gr.addColorStop(0, 'rgba(255,240,200,0)'); gr.addColorStop(0.5, 'rgba(255,240,200,1)'); gr.addColorStop(1, 'rgba(255,240,200,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 4);
+  return c;
+})();
+// おもさを はかって、おそい ときは がしつを 下げる
+const perf = { list: [], t: 0 };
+function watchPerf(rawDt) {
+  if (mode !== 'play' || document.hidden) return;
+  perf.list.push(rawDt);
+  perf.t += rawDt;
+  if (perf.t < 2.5) return;
+  const a = perf.list.slice().sort((x, y) => x - y);
+  const med = a[a.length >> 1];
+  perf.list = []; perf.t = 0;
+  if (med > 0.024 && quality > 0) { quality--; resize(); }
+}
 
 // ---------- せかい ----------
 const W = 1800, H = 1150, WALL = 64, TOPH = 260;
@@ -69,7 +112,7 @@ function enterRoom(i, fresh) {
   hero.x = 420; hero.y = 760; hero.fx = 1; hero.fy = 0;
   machine.x = 250; machine.y = 740;
   cam.x = hero.x; cam.y = hero.y;
-  tileCv = null;
+  tileCv = null; wallTop = null;
   // はじめから すこし コインを ちらばらせて おく
   for (let k = 0; k < 110; k++) spawnCoin(true);
   // けいびロボ
@@ -91,7 +134,7 @@ function pickGuardTarget(g) { g.tx = rand(FLOOR.x0 + 300, FLOOR.x1 - 60); g.ty =
 
 // ---------- コイン ----------
 function spawnCoin(onFloor, opt = {}) {
-  if (coins.length > 300 && !opt.force) return null;
+  if (coins.length > COIN_CAP[quality] && !opt.force) return null;
   let tier = 0;
   const x0 = R();
   const w = C.TIER_W;
@@ -122,9 +165,9 @@ function syncRobots(reset) {
   const old = new Map(robots.map(r => [r.id, r]));
   robots = ids.map((id, i) => {
     const o = old.get(id);
-    const st = C.roboStats(id, save.robots[id]);
+    const st = C.roboStats(id, save.robots[id], save.lv.robo);
     if (o && !reset) { o.st = st; o.lv = save.robots[id]; return o; }
-    return { id, def: C.ROBO[id], lv: save.robots[id], st, x: hero.x + Math.cos(i) * 60, y: hero.y + Math.sin(i) * 60, target: null, retarget: 0, fx: 1, seed: i * 1.7, agg: 0, aggT: 0 };
+    return { id, def: C.ROBO[id], lv: save.robots[id], st, x: machine.x + 60 + Math.cos(i) * 50, y: machine.y + Math.sin(i) * 50, target: null, retarget: 0, fx: 1, seed: i * 1.7, load: 0, loadVal: 0, pending: 0, home: false, idle: 0 };
   });
 }
 
@@ -166,13 +209,13 @@ function inputVec() {
 
 // ---------- えんしゅつ ----------
 function burst(x, y, n, opt = {}) {
-  for (let i = 0; i < n && parts.length < 700; i++) {
+  for (let i = 0; i < n && parts.length < PART_CAP[quality]; i++) {
     const a = R() * TAU, s = rand(opt.smin ?? 60, opt.smax ?? 260);
     parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - (opt.up || 0), g: opt.g ?? 300, life: 0, max: rand(0.4, opt.life || 0.9), size: rand(opt.size0 ?? 6, opt.size1 ?? 14), type: opt.type || 'spark', color: opt.color || null, hue: opt.hue ?? null });
   }
 }
 function addText(x, y, txt, opt = {}) {
-  if (texts.length > 70) texts.shift();
+  if (texts.length > 40) texts.shift();
   texts.push({ x, y, txt, life: 0, max: opt.max || 1.1, size: opt.size || 22, color: opt.color || '#fff', vy: opt.vy ?? -70, pop: 0 });
 }
 function shake(a) { cam.shake = Math.max(cam.shake, a); }
@@ -260,7 +303,7 @@ function update(dt) {
   { const dx = hero.x - machine.x, dy = hero.y - (machine.y + 10), d = Math.hypot(dx, dy); if (d < 62 && d > 0) { hero.x = machine.x + dx / d * 62; hero.y = machine.y + 10 + dy / d * 62; } }
   const moving = Math.hypot(hero.vx, hero.vy) > 30;
   if (moving) { hero.walk += dt; if (Math.abs(ix) + Math.abs(iy) > 0.2) { hero.fx = ix; hero.fy = iy; } }
-  if (moving && feverT > 0 && R() < 0.6) parts.push({ x: hero.x + rand(-8, 8), y: hero.y + 14, vx: 0, vy: -20, g: 0, life: 0, max: 0.5, size: rand(6, 12), type: 'rainbow', hue: (t * 300) % 360 });
+  if (moving && feverT > 0 && R() < (quality ? 0.6 : 0.2)) parts.push({ x: hero.x + rand(-8, 8), y: hero.y + 14, vx: 0, vy: -20, g: 0, life: 0, max: 0.5, size: rand(6, 12), type: 'rainbow', hue: (t * 300) % 360 });
   if (hero.blink > 0) hero.blink -= dt;
   hero.bagFill = save.bag / cap();
   hero.bagLv = save.lv.bag;
@@ -307,7 +350,8 @@ function update(dt) {
       const dh = Math.hypot(hero.x - c.x, hero.y - c.y);
       if (dh < magR && (!full || c.mega)) c.pull = hero;
       else for (const r of robots) {
-        if (Math.abs(r.x - c.x) < r.st.rad && Math.abs(r.y - c.y) < r.st.rad && Math.hypot(r.x - c.x, r.y - c.y) < r.st.rad) { c.pull = r; break; }
+        if (r.home || r.load + r.pending >= r.st.carry) continue;
+        if (Math.abs(r.x - c.x) < r.st.rad && Math.abs(r.y - c.y) < r.st.rad && Math.hypot(r.x - c.x, r.y - c.y) < r.st.rad) { c.pull = r; r.pending++; break; }
       }
       if (!c.pull) continue;
     }
@@ -394,14 +438,24 @@ function collectHero(c) {
   if (save.tut === 0 && save.coins >= 5) save.tut = 1;
 }
 
+// ロボは コインを せおって、いっぱいに なったら ちょきんマシンへ はこぶ
 function collectRobot(r, c) {
+  r.pending = Math.max(0, r.pending - 1);
   if (c.mega) { megaPop(c); return; }
-  const v = c.val * r.st.mul;
-  gain(v);
+  r.load++; r.loadVal += c.val * r.st.mul;
   if (feverT <= 0) fever = Math.min(feverMax(), fever + 0.25);
-  r.agg += v; if (r.aggT <= 0) r.aggT = 0.6;
   burst(c.x, c.y - 8, 2, { smax: 100, life: 0.4, size0: 4, size1: 8, color: r.def.color });
   if (c.tier >= 1) snd.play('tick', 0, 0.06);
+  if (r.load >= r.st.carry) { r.home = true; r.target = null; }
+}
+function roboDeposit(r) {
+  const v = r.loadVal;
+  gain(v);
+  addText(r.x, r.y - 44, '+' + C.fmtShort(v), { size: 17, color: '#bff4ff', max: 1 });
+  burst(machine.x, machine.y - 40, 4, { color: r.def.color, up: 120, smax: 140, life: 0.6 });
+  machine.pulse = Math.max(machine.pulse, 0.6);
+  snd.play('tick', 0, 0.04);
+  r.load = 0; r.loadVal = 0; r.home = false; r.idle = 0;
 }
 
 function megaPop(c) {
@@ -480,25 +534,36 @@ function finishDeposit() {
 // ---------- ロボと けいびロボ ----------
 function updateRobot(r, dt) {
   r.retarget -= dt;
-  if (r.aggT > 0) { r.aggT -= dt; if (r.aggT <= 0 && r.agg > 0) { addText(r.x, r.y - 40, '+' + C.fmtShort(r.agg), { size: 16, color: '#bff4ff', max: 0.9 }); r.agg = 0; } }
-  if (!r.target || r.retarget <= 0 || !coins.includes(r.target)) {
-    r.retarget = 0.5;
-    let best = null, bd = Infinity;
-    for (const c of coins) {
-      if (c.z > 120 || c.pull === hero) continue;
-      const d = Math.hypot(c.x - r.x, c.y - r.y) * (c.tier ? 0.6 : 1) + (robots.some(o => o !== r && o.target === c) ? 300 : 0);
-      if (d < bd) { bd = d; best = c; }
-    }
-    r.target = best;
-  }
   let tx, ty;
-  if (r.target) { tx = r.target.x; ty = r.target.y; }
-  else { const a = t * 0.8 + r.seed; tx = hero.x + Math.cos(a) * 90; ty = hero.y + Math.sin(a) * 60; }
+  if (r.home) {
+    tx = machine.x + 40; ty = machine.y + 30;
+    if (Math.hypot(tx - r.x, ty - r.y) < 50) roboDeposit(r);
+  } else {
+    if (!r.target || r.retarget <= 0 || r.target.pull || !coins.includes(r.target)) {
+      r.retarget = 0.6;
+      let best = null, bd = Infinity;
+      for (const c of coins) {
+        if (c.z > 120 || c.pull) continue;
+        const d = Math.abs(c.x - r.x) + Math.abs(c.y - r.y);
+        if (d * (c.tier ? 0.6 : 1) >= bd) continue;
+        if (robots.some(o => o !== r && o.target === c)) continue;
+        bd = d * (c.tier ? 0.6 : 1); best = c;
+      }
+      r.target = best;
+    }
+    if (r.target) { tx = r.target.x; ty = r.target.y; }
+    else {
+      // コインが ない ときは、もっている ぶんを はこぶ
+      r.idle += dt;
+      if (r.load > 0 && r.idle > 2) r.home = true;
+      const a = t * 0.8 + r.seed; tx = hero.x + Math.cos(a) * 90; ty = hero.y + Math.sin(a) * 60;
+    }
+  }
   const dx = tx - r.x, dy = ty - r.y, d = Math.hypot(dx, dy);
   const sp = r.st.spd * (feverT > 0 ? 1.3 : 1);
   if (d > 2) { const m = Math.min(d, sp * dt); r.x += dx / d * m; r.y += dy / d * m; if (Math.abs(dx) > 4) r.fx = dx; }
   r.x = clamp(r.x, FLOOR.x0, FLOOR.x1); r.y = clamp(r.y, FLOOR.y0, FLOOR.y1);
-  if (r.def.r >= 2 && R() < dt * 20) parts.push({ x: r.x + rand(-6, 6), y: r.y + 2, vx: 0, vy: 10, g: 0, life: 0, max: 0.4, size: rand(5, 9), type: r.def.r >= 4 ? 'rainbow' : 'spark', color: r.def.color, hue: (t * 200) % 360 });
+  if (quality > 0 && r.def.r >= 2 && R() < dt * 12) parts.push({ x: r.x + rand(-6, 6), y: r.y + 2, vx: 0, vy: 10, g: 0, life: 0, max: 0.4, size: rand(5, 9), type: r.def.r >= 4 ? 'rainbow' : 'spark', color: r.def.color, hue: (t * 200) % 360 });
 }
 
 function updateGuard(g, dt) {
@@ -666,28 +731,33 @@ function draw() {
   drawFloor(left, top);
   const k = zoom * dpr;
   ctx.setTransform(k, 0, 0, k, -left * k, -top * k);
-  drawWalls();
+  view.l = left - 70; view.t = top - 70; view.r = left + cssW / zoom + 70; view.b = top + cssH / zoom + 90;
+  drawWalls(left, top);
   // ランプの ひかり
-  ctx.save(); ctx.globalCompositeOperation = 'lighter';
-  for (const lx of lamps) { ctx.globalAlpha = 0.22 + Math.sin(t * 2 + lx) * 0.03; ctx.drawImage(D.glowSprite(D.hsl(room.hue, 80, 70, 1)), lx - 220, TOPH - 60, 440, 340); }
-  ctx.restore();
+  if (quality > 0 && top < TOPH + 280) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const lg = D.glowSprite(D.hsl(room.hue, 80, 70, 1));
+    for (const lx of lamps) { if (lx + 220 < view.l || lx - 220 > view.r) continue; ctx.globalAlpha = 0.22; ctx.drawImage(lg, lx - 220, TOPH - 60, 440, 340); }
+    ctx.restore();
+  }
   // ちょきんマシンの まわり
   D.drawMachine(ctx, machine, t, room.hue, room.deep);
   // じしゃくの わ
   drawMagnetRing();
-  // コインの かげ
-  ctx.fillStyle = 'rgba(0,0,0,.35)';
-  for (const c of coins) {
-    const s = (D.COIN_SIZE[c.kind] || 26) * 0.42 * (1 - Math.min(0.6, c.z / 800));
-    ctx.beginPath(); ctx.ellipse(c.x, c.y + 4, s, s * 0.42, 0, 0, TAU); ctx.fill();
-  }
-  // コイン
+  // コインの かげ と コイン（がめんの 外は かかない）
+  const shd = D.shadowSprite();
   const ps = k;
-  for (const c of coins) drawCoin(c, ps);
+  for (const c of coins) {
+    if (c.x < view.l || c.x > view.r || c.y < view.t || c.y - c.z > view.b) { c.vis = false; continue; }
+    c.vis = true;
+    const s = (D.COIN_SIZE[c.kind] || 26) * 0.42 * (1 - Math.min(0.6, c.z / 800));
+    ctx.drawImage(shd, c.x - s, c.y + 4 - s * 0.42, s * 2, s * 0.84);
+  }
+  for (const c of coins) if (c.vis) drawCoin(c, ps);
   // 人・ロボ・けいび を y の じゅんに
   const ents = [{ y: hero.y, f: () => D.drawHero(ctx, hero, t) }];
-  for (const r of robots) ents.push({ y: r.y, f: () => D.drawRobot(ctx, r.def, r.x, r.y, 1 + r.def.r * 0.06, t, { fx: r.fx, seed: r.seed }) });
-  for (const g of guards) ents.push({ y: g.y, f: () => D.drawGuard(ctx, g, t) });
+  for (const r of robots) if (inView(r.x, r.y)) ents.push({ y: r.y, f: () => drawRobotWithLoad(r, ps) });
+  for (const g of guards) if (inView(g.x, g.y)) ents.push({ y: g.y, f: () => D.drawGuard(ctx, g, t) });
   ents.sort((a, b) => a.y - b.y).forEach(e => e.f());
   // ちょきんに とんでいく コイン
   for (const tk of tokens) {
@@ -699,6 +769,20 @@ function draw() {
   drawTexts();
   drawCombo();
   drawScreenFx();
+}
+
+const view = { l: 0, t: 0, r: 0, b: 0 };
+const inView = (x, y) => x > view.l && x < view.r && y > view.t && y < view.b;
+// ロボと、せおっている コイン
+function drawRobotWithLoad(r, ps) {
+  const sc = 1 + r.def.r * 0.06;
+  D.drawRobot(ctx, r.def, r.x, r.y, sc, t, { fx: r.fx, seed: r.seed });
+  if (r.load > 0) {
+    const sp = D.coinSprite(room.coins[0], room.hue, ps);
+    const n = Math.min(6, r.load);
+    for (let i = 0; i < n; i++) ctx.drawImage(sp.cv, r.x - 10 + (i % 2) * 4, r.y - 46 * sc - i * 6, 20, 20 * sp.h / sp.w);
+    if (r.home) { ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; outlined('はこぶよ', r.x, r.y - 58 * sc - n * 6, 12, '#bff4ff'); }
+  }
 }
 
 function drawFloor(left, top) {
@@ -720,61 +804,85 @@ function drawFloor(left, top) {
   ctx.restore();
 }
 
-function drawWalls() {
+// かべは へやに 入った ときに 1回だけ かいて おく（まいかい かくと おもい）
+let wallTop = null, wallBottom = null;
+function buildWalls() {
+  const k = zoom * dpr;
   const hue = room.hue, deep = room.deep;
   const s = deep ? 40 : 22;
   // おくの かべ（正面）
-  const g = ctx.createLinearGradient(0, 0, 0, TOPH);
-  g.addColorStop(0, D.hsl(hue, s, 10)); g.addColorStop(0.7, D.hsl(hue, s, 24)); g.addColorStop(1, D.hsl(hue, s, 16));
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, TOPH);
-  ctx.strokeStyle = D.hsl(hue, s, 32, 0.6); ctx.lineWidth = 3;
-  for (let y = 40; y < TOPH; y += 55) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
-  ctx.fillStyle = D.hsl(hue, s, 45, 0.7);
-  for (let y = 40; y < TOPH; y += 55) for (let x = 30; x < W; x += 90) { ctx.beginPath(); ctx.arc(x, y + 6, 3, 0, TAU); ctx.fill(); }
-  // たな と お金
+  wallTop = document.createElement('canvas');
+  wallTop.width = Math.ceil(W * k); wallTop.height = Math.ceil((TOPH + 36) * k);
+  let g = wallTop.getContext('2d');
+  g.scale(k, k);
+  const gr = g.createLinearGradient(0, 0, 0, TOPH);
+  gr.addColorStop(0, D.hsl(hue, s, 10)); gr.addColorStop(0.7, D.hsl(hue, s, 24)); gr.addColorStop(1, D.hsl(hue, s, 16));
+  g.fillStyle = gr; g.fillRect(0, 0, W, TOPH);
+  g.strokeStyle = D.hsl(hue, s, 32, 0.6); g.lineWidth = 3;
+  for (let y = 40; y < TOPH; y += 55) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  g.fillStyle = D.hsl(hue, s, 45, 0.7);
+  for (let y = 40; y < TOPH; y += 55) for (let x = 30; x < W; x += 90) { g.beginPath(); g.arc(x, y + 6, 3, 0, TAU); g.fill(); }
   for (let x = 80; x < W - 80; x += 520) {
     if (Math.abs(x + 160 - door.x) < 300) continue;
-    ctx.fillStyle = D.hsl(hue, s, 8, 0.8); D.rr(ctx, x, 70, 320, 120, 10); ctx.fill();
-    ctx.fillStyle = D.hsl(hue, s, 35); ctx.fillRect(x, 128, 320, 8); ctx.fillRect(x, 186, 320, 8);
+    g.fillStyle = D.hsl(hue, s, 8, 0.8); D.rr(g, x, 70, 320, 120, 10); g.fill();
+    g.fillStyle = D.hsl(hue, s, 35); g.fillRect(x, 128, 320, 8); g.fillRect(x, 186, 320, 8);
+    const sp = D.coinSprite(room.coins[1], hue, k);
     for (let i = 0; i < 6; i++) {
-      D.drawPile(ctx, x + 30 + i * 52, 124, 0.45, hue, deep ? 'deep' : 'gold');
-      const sp = D.coinSprite(room.coins[1], hue, zoom * dpr);
-      ctx.drawImage(sp.cv, x + 14 + i * 52, 150, 32, 32);
+      D.drawPile(g, x + 30 + i * 52, 124, 0.45, hue, deep ? 'deep' : 'gold');
+      g.drawImage(sp.cv, x + 14 + i * 52, 150, 32, 32);
     }
   }
-  // ランプ
   for (const lx of lamps) {
-    ctx.fillStyle = '#2a2a33'; ctx.fillRect(lx - 4, 0, 8, 26);
-    ctx.fillStyle = '#fff6c8'; ctx.beginPath(); ctx.arc(lx, 30, 10, 0, TAU); ctx.fill();
-    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.7; ctx.drawImage(D.glowSprite('rgba(255,240,180,1)'), lx - 40, -10, 80, 80); ctx.restore();
+    g.fillStyle = '#2a2a33'; g.fillRect(lx - 4, 0, 8, 26);
+    g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.7; g.drawImage(D.glowSprite('rgba(255,240,180,1)'), lx - 40, -10, 80, 80); g.restore();
+    g.fillStyle = '#fff6c8'; g.beginPath(); g.arc(lx, 30, 10, 0, TAU); g.fill();
   }
-  // へやの なまえの いた
-  ctx.fillStyle = 'rgba(0,0,0,.5)'; D.rr(ctx, 120, 205, 300, 40, 12); ctx.fill();
-  ctx.fillStyle = '#ffe066'; ctx.font = `900 22px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(room.title, 270, 226);
-  // とびら
-  const ready = save.money >= C.doorCost(room.index);
-  D.drawDoor(ctx, { ...door, x: door.x, y: door.y }, t, ready, hue);
-  if (door.open > 0) {
-    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = door.open;
-    ctx.drawImage(D.glowSprite('rgba(255,250,220,1)'), door.x - 300, door.y - 220, 600, 600);
-    ctx.restore();
-  }
-  // ゆかとの さかいめ
-  const eg = ctx.createLinearGradient(0, TOPH - 6, 0, TOPH + 30);
+  g.fillStyle = 'rgba(0,0,0,.5)'; D.rr(g, 120, 205, 300, 40, 12); g.fill();
+  g.fillStyle = '#ffe066'; g.font = `900 22px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(room.title, 270, 226);
+  const eg = g.createLinearGradient(0, TOPH - 6, 0, TOPH + 30);
   eg.addColorStop(0, 'rgba(0,0,0,.6)'); eg.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = eg; ctx.fillRect(0, TOPH - 6, W, 36);
-  // 左右と 下の かべ
-  const sg = D.hsl(hue, s, 14);
-  ctx.fillStyle = sg;
-  ctx.fillRect(0, TOPH, WALL, H); ctx.fillRect(W - WALL, TOPH, WALL, H); ctx.fillRect(0, H - WALL, W, WALL);
+  g.fillStyle = eg; g.fillRect(WALL, TOPH - 6, W - 2 * WALL, 36);
+  // 下の かべ
+  wallBottom = document.createElement('canvas');
+  wallBottom.width = Math.ceil(W * k); wallBottom.height = Math.ceil(WALL * k);
+  g = wallBottom.getContext('2d');
+  g.scale(k, k);
+  g.fillStyle = D.hsl(hue, s, 14); g.fillRect(0, 0, W, WALL);
+  g.fillStyle = D.hsl(hue, s, 30); g.fillRect(WALL - 6, 0, W - 2 * WALL + 12, 6);
+  g.fillStyle = '#ffd34a';
+  for (let x = WALL; x < W - WALL; x += 60) { g.save(); g.translate(x, 22); g.rotate(-0.6); g.fillRect(-4, -14, 20, 28); g.restore(); }
+  g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 40, W, WALL);
+}
+
+function drawWalls(left, top) {
+  const hue = room.hue, s = room.deep ? 40 : 22;
+  if (!wallTop) buildWalls();
+  if (top < TOPH + 36) ctx.drawImage(wallTop, 0, 0, W, TOPH + 36);
+  if (view.b > H - WALL) ctx.drawImage(wallBottom, 0, H - WALL, W, WALL);
+  // 左右の かべ
+  ctx.fillStyle = D.hsl(hue, s, 14);
+  if (left < WALL) ctx.fillRect(0, TOPH, WALL, H - TOPH - WALL);
+  if (view.r > W - WALL) ctx.fillRect(W - WALL, TOPH, WALL, H - TOPH - WALL);
   ctx.fillStyle = D.hsl(hue, s, 30);
-  ctx.fillRect(WALL - 6, TOPH, 6, H - TOPH - WALL); ctx.fillRect(W - WALL, TOPH, 6, H - TOPH - WALL); ctx.fillRect(WALL - 6, H - WALL, W - 2 * WALL + 12, 6);
-  ctx.fillStyle = '#ffd34a';
-  for (let x = WALL; x < W - WALL; x += 60) { ctx.save(); ctx.translate(x, H - WALL + 22); ctx.rotate(-0.6); ctx.fillRect(-4, -14, 20, 28); ctx.restore(); }
-  ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(0, H - WALL + 40, W, WALL);
+  if (left < WALL) ctx.fillRect(WALL - 6, TOPH, 6, H - TOPH - WALL);
+  if (view.r > W - WALL) ctx.fillRect(W - WALL, TOPH, 6, H - TOPH - WALL);
+  // とびら（うごくので まいかい かく）
+  if (top < door.y + 170 && view.r > door.x - 170 && view.l < door.x + 170) {
+    const ready = save.money >= C.doorCost(room.index);
+    D.drawDoor(ctx, door, t, ready, hue);
+    if (door.open > 0) {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = door.open;
+      ctx.drawImage(D.glowSprite('rgba(255,250,220,1)'), door.x - 300, door.y - 220, 600, 600);
+      ctx.restore();
+    }
+  }
   // ゆかの コインの 山
-  for (const p of piles) D.drawPile(ctx, p.x, p.y, p.s, hue, deep ? 'deep' : 'gold');
+  for (const p of piles) {
+    if (!inView(p.x, p.y)) continue;
+    const sp = D.pileSprite(hue, room.deep ? 'deep' : 'gold', zoom * dpr);
+    ctx.drawImage(sp.cv, p.x - sp.w * p.s / 2, p.y - sp.h * p.s * 0.75, sp.w * p.s, sp.h * p.s);
+  }
 }
 
 function drawMagnetRing() {
@@ -797,7 +905,7 @@ function drawCoin(c, ps) {
   const flatKinds = c.kind === 'bill' || c.kind === 'bundle' || c.kind === 'bar' || c.kind === 'bars' || c.kind === 'bag';
   const sx = flatKinds ? 1 : Math.abs(Math.cos(c.spin)) * 0.75 + 0.25;
   const y = c.y - c.z - (c.z > 0 ? 0 : 6);
-  if (c.tier === 2 || c.gold || c.mega) {
+  if (c.mega || (quality > 0 && c.tier === 2) || (quality > 1 && c.gold)) {
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.55 + Math.sin(t * 6 + c.spin) * 0.2;
     const gs = s.w * (c.mega ? 2.6 : 1.8);
     ctx.drawImage(D.glowSprite(c.gold ? 'rgba(255,210,60,1)' : 'rgba(255,255,220,1)'), c.x - gs / 2, y - gs / 2, gs, gs);
@@ -832,7 +940,7 @@ function drawParts() {
     }
     ctx.globalAlpha = a;
     const s = p.size * (0.5 + a * 0.5);
-    if (p.type === 'rainbow') ctx.drawImage(D.glowSprite(D.hsl(((p.hue ?? 0) + p.life * 400) % 360, 100, 60, 1)), p.x - s, p.y - s, s * 2, s * 2);
+    if (p.type === 'rainbow') ctx.drawImage(D.hueGlow((p.hue ?? 0) + p.life * 400), p.x - s, p.y - s, s * 2, s * 2);
     else if (p.color) ctx.drawImage(D.glowSprite(colorToRgba(p.color)), p.x - s, p.y - s, s * 2, s * 2);
     else ctx.drawImage(sp, p.x - s, p.y - s, s * 2, s * 2);
   }
@@ -878,26 +986,22 @@ function drawCombo() {
 // がめんに くっつく えんしゅつ
 function drawScreenFx() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  // ひかりの すじ
-  ctx.save(); ctx.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 3; i++) {
-    const x = ((t * 18 + i * 420) % (cssW + 600)) - 300;
-    const g = ctx.createLinearGradient(x, 0, x + 160, 0);
-    g.addColorStop(0, 'rgba(255,240,200,0)'); g.addColorStop(0.5, `rgba(255,240,200,${feverT > 0 ? 0.09 : 0.04})`); g.addColorStop(1, 'rgba(255,240,200,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 160, 0); ctx.lineTo(x + 160 - cssH * 0.5, cssH); ctx.lineTo(x - cssH * 0.5, cssH); ctx.closePath(); ctx.fill();
+  // ひかりの すじ（かるい ときは かかない）
+  if (quality > 0) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = feverT > 0 ? 0.09 : 0.04;
+    for (let i = 0; i < 3; i++) {
+      const x = ((t * 18 + i * 420) % (cssW + 600)) - 300;
+      ctx.save(); ctx.transform(1, 0, -0.5, 1, x, 0); ctx.drawImage(beamCv, 0, 0, 160, cssH); ctx.restore();
+    }
+    ctx.restore();
   }
-  ctx.restore();
   // まわりを くらく
-  const vg = ctx.createRadialGradient(cssW / 2, cssH / 2, Math.min(cssW, cssH) * 0.35, cssW / 2, cssH / 2, Math.max(cssW, cssH) * 0.75);
-  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, mode === 'ending' ? 'rgba(0,0,0,0)' : 'rgba(0,0,0,.55)');
-  ctx.fillStyle = vg; ctx.fillRect(0, 0, cssW, cssH);
+  if (quality > 0 && mode !== 'ending' && mode !== 'title') ctx.drawImage(vignetteCv, 0, 0, cssW, cssH);
   // ゴールデンタイムの わく
   if (feverT > 0 && mode !== 'ending') {
-    const a = 0.35 + Math.sin(t * 8) * 0.15;
-    const fg = ctx.createRadialGradient(cssW / 2, cssH / 2, Math.min(cssW, cssH) * 0.4, cssW / 2, cssH / 2, Math.max(cssW, cssH) * 0.72);
-    fg.addColorStop(0, 'rgba(255,200,40,0)'); fg.addColorStop(1, `rgba(255,${180 + Math.sin(t * 5) * 40 | 0},40,${a})`);
-    ctx.fillStyle = fg; ctx.fillRect(0, 0, cssW, cssH);
+    ctx.globalAlpha = 0.35 + Math.sin(t * 8) * 0.15;
+    ctx.drawImage(feverCv, 0, 0, cssW, cssH);
+    ctx.globalAlpha = 1;
   }
   // やじるし（ふくろが いっぱい → マシン、あけられる → とびら）
   if (mode === 'play') {
@@ -926,7 +1030,7 @@ function drawScreenFx() {
       const a = 1 - f.life / f.max;
       ctx.globalAlpha = a;
       const sz = f.size * 3;
-      ctx.drawImage(D.glowSprite(D.hsl(f.hue, 100, 62, 1)), f.x - sz, f.y - sz, sz * 2, sz * 2);
+      ctx.drawImage(D.hueGlow(f.hue), f.x - sz, f.y - sz, sz * 2, sz * 2);
     }
     ctx.restore();
   }
@@ -988,6 +1092,7 @@ function drawTitle() {
   D.drawRobot(ctx, C.ROBO.king, 0, 0, 1.3, t, { fx: -1 });
   D.drawRobot(ctx, C.ROBO.jet, -60, 20, 1, t, { fx: -1, seed: 2 });
   ctx.restore();
+  ctx.drawImage(vignetteCv, 0, 0, cssW, cssH);
   drawScreenFx();
 }
 
@@ -1150,15 +1255,15 @@ function renderPanel() {
     $('panelTitle').textContent = '🤖 ロボ';
     const cc = C.capsuleCost(room.index);
     const ids = C.team(save);
-    body.innerHTML = `<div class="capsule-box"><div class="capsule-art">🔮</div><div class="capsule-txt"><b>ロボカプセル</b><br>なかまの ロボが 出てくる！ おなじ ロボが 出ると レベルアップ。<br>いっしょに 来られるのは つよい じゅんに ${C.stats.slots(save.lv.slots)}たい（🏠ロボの いえ で ふえる）</div>
+    body.innerHTML = `<div class="capsule-box"><div class="capsule-art">🔮</div><div class="capsule-txt"><b>ロボカプセル</b><br>コインを はこんで くれる なかまの ロボが 出てくる！ おなじ ロボが 出ると レベルアップ。🔧ロボパワー で もっと つよく なる。<br>いっしょに 来られるのは つよい じゅんに ${C.stats.slots(save.lv.slots)}たい（🏠ロボの いえ で ふえる）</div>
       <div class="cap-btns"><button class="buy" data-cap="1" ${save.money < cc ? 'disabled' : ''}>1かい<small>💰${C.fmtShort(cc)}</small><span class="fill"></span></button><button class="buy" data-cap="10" ${save.money < cc * 9 ? 'disabled' : ''}>10かい<small>💰${C.fmtShort(cc * 9)}</small><span class="fill"></span></button></div></div>
       <div class="sec-title">ロボずかん（${Object.keys(save.robots).length} / ${C.ROBOTS.length}）</div>
       <div class="robo-grid">${C.ROBOTS.map(b => {
         const lv = save.robots[b.id];
         const rar = C.RARITY[b.r];
         if (!lv) return `<div class="rcard none"><canvas data-robo="${b.id}" data-dark="1" width="120" height="120"></canvas><div class="rn">？？？</div><div class="rr" style="color:${rar.color}">${rar.name}</div></div>`;
-        const st = C.roboStats(b.id, lv);
-        return `<div class="rcard ${ids.includes(b.id) ? 'out' : ''}">${ids.includes(b.id) ? '<span class="tag">いっしょ</span>' : ''}<canvas data-robo="${b.id}" width="120" height="120"></canvas><div class="rn">${b.name}</div><div class="rr" style="color:${rar.color}">${rar.name}</div><div class="rl">Lv.${lv}${lv >= C.ROBO_MAX_LV ? ' MAX' : ''}・${Math.round(st.mul * 10) / 10}倍</div></div>`;
+        const st = C.roboStats(b.id, lv, save.lv.robo);
+        return `<div class="rcard ${ids.includes(b.id) ? 'out' : ''}">${ids.includes(b.id) ? '<span class="tag">いっしょ</span>' : ''}<canvas data-robo="${b.id}" width="120" height="120"></canvas><div class="rn">${b.name}</div><div class="rr" style="color:${rar.color}">${rar.name}</div><div class="rl">Lv.${lv}${lv >= C.ROBO_MAX_LV ? ' MAX' : ''}<br>${st.carry}こ はこぶ・${Math.round(st.mul * 10) / 10}倍</div></div>`;
       }).join('')}</div>`;
     drawRoboCards(body);
   } else if (panelKind === 'set') {
@@ -1167,6 +1272,7 @@ function renderPanel() {
     body.innerHTML = `<div class="set-list">
       <div class="set-row">こうかおん<button class="toggle ${save.sound ? 'on' : ''}" data-set="sound">${save.sound ? 'オン' : 'オフ'}</button></div>
       <div class="set-row">おんがく<button class="toggle ${save.music ? 'on' : ''}" data-set="music">${save.music ? 'オン' : 'オフ'}</button></div>
+      <div class="set-row">かるい モード（うごきが おもい とき）<button class="toggle ${save.lite ? 'on' : ''}" data-set="lite">${save.lite ? 'オン' : 'オフ'}</button></div>
       <div class="set-row stats">いままでに あつめた お金：${C.fmt(save.total)}<br>ひろった コイン：${C.fmt(save.coins)}まい<br>あそんだ 時間：${mins}分<br>だっしゅつ：${save.escapes}かい</div>
       <div class="set-row">さいしょから あそぶ<button class="danger" data-set="reset">けす</button></div>
     </div>`;
@@ -1225,6 +1331,7 @@ $('panelBody').addEventListener('click', e => {
     const k = b.dataset.set;
     if (k === 'sound') { save.sound = !save.sound; snd.setOn(save.sound); }
     if (k === 'music') { save.music = !save.music; snd.setMusic(save.music); }
+    if (k === 'lite') { save.lite = !save.lite; quality = save.lite ? 0 : 1; resize(); }
     if (k === 'reset') { panelKind = 'reset'; }
     if (k === 'reset2') {
       try { localStorage.removeItem(C.SAVE_KEY); } catch { /* なにも しない */ }
@@ -1244,7 +1351,7 @@ function buyUpgrade(id, btn) {
   save.lv[id]++;
   snd.play('buy');
   if (save.tut === 2) save.tut = 3;
-  if (id === 'slots') syncRobots();
+  if (id === 'slots' || id === 'robo') syncRobots();
   // からだが ひかる
   burst(hero.x, hero.y - 30, 30, { type: 'rainbow', up: 150, smax: 260 });
   parts.push({ x: hero.x, y: hero.y, vx: 0, vy: 0, g: 0, life: 0, max: 0.6, size: 120, type: 'ring' });
@@ -1422,8 +1529,10 @@ window.addEventListener('pagehide', () => { if (mode !== 'title') persist(); });
 // ---------- ループ ----------
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const raw = (now - last) / 1000;
+  const dt = Math.min(0.05, raw);
   last = now;
+  watchPerf(raw);
   update(dt);
   draw();
   updateHud(dt);
@@ -1434,4 +1543,4 @@ resize();
 requestAnimationFrame(frame);
 
 // テスト用（がめんの かくにんで つかう）
-window.__kinko = { save, C, get mode() { return mode; }, enterRoom, gain, startFever, openDoor, hero, coins, setMode: m => { mode = m; } };
+window.__kinko = { save, C, get mode() { return mode; }, enterRoom, gain, startFever, openDoor, hero, get coins() { return coins; }, setMode: m => { mode = m; }, get quality() { return quality; }, setQuality: q => { quality = q; resize(); }, perfOff: () => { perf.t = -1e9; } };

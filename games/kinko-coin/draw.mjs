@@ -172,6 +172,35 @@ export function glowSprite(color) {
   glowCache.set(color, c);
   return c;
 }
+// 色あい（0〜360）の ひかり。こまかい 色ごとに 絵を つくらないよう 15どずつに まとめる
+export function hueGlow(h) {
+  const q = ((Math.round(h / 15) * 15) % 360 + 360) % 360;
+  return glowSprite(hsl(q, 100, 60, 1));
+}
+// コインの かげ
+export function shadowSprite() {
+  let c = glowCache.get('shadow');
+  if (c) return c;
+  c = mk(48, 20);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = 'rgba(0,0,0,.38)'; ctx.beginPath(); ctx.ellipse(24, 10, 23, 9, 0, 0, TAU); ctx.fill();
+  glowCache.set('shadow', c);
+  return c;
+}
+// コインの 山（さきに 絵に して おく）
+export function pileSprite(hue, kind, pxScale) {
+  const key = 'pile|' + hue + kind + pxScale.toFixed(2);
+  let s = spriteCache.get(key);
+  if (s) return s;
+  const w = 100, h = 64;
+  const c = mk(w * pxScale, h * pxScale);
+  const ctx = c.getContext('2d');
+  ctx.scale(pxScale, pxScale);
+  drawPile(ctx, w / 2, h * 0.75, 1, hue, kind);
+  s = { cv: c, w, h };
+  spriteCache.set(key, s);
+  return s;
+}
 export function sparkSprite() {
   let c = glowCache.get('spark');
   if (c) return c;
@@ -340,10 +369,9 @@ export function drawRobot(ctx, def, x, y, s, t, opt = {}) {
   // かお（バイザー）
   ctx.fillStyle = '#18202e'; rr(ctx, -9 + flip * 1.5, -9, 18, 9, 4.5); ctx.fill();
   const eye = def.r >= 3 ? '#ffe86a' : '#6ff4ff';
-  ctx.fillStyle = eye; ctx.shadowColor = eye; ctx.shadowBlur = 6;
+  ctx.fillStyle = eye;
   const bl = (t + (opt.seed || 0)) % 4 < 0.12;
   for (const dx of [-4, 4]) { if (bl) ctx.fillRect(dx - 2.5 + flip * 1.5, -5, 5, 1.2); else { ctx.beginPath(); ctx.arc(dx + flip * 1.5, -4.5, 2.3, 0, TAU); ctx.fill(); } }
-  ctx.shadowBlur = 0;
   // あたまの かざり
   if (def.shape === 'magnet') {
     ctx.strokeStyle = '#e53935'; ctx.lineWidth = 5; ctx.lineCap = 'butt';

@@ -102,3 +102,17 @@ test('バランス：エンディングまで 10〜60分くらい、その先も
   assert.ok(endT > 600 && endT < 3600, `エンディング ${endT}秒`);
   assert.ok(s.room >= 10, `3時間で へや ${s.room}`);
 });
+
+test('ロボは さいしょは よわく、ロボパワーで だんだん つよくなる', () => {
+  const s = C.newSave();
+  s.lv.magnet = 3; s.lv.bag = 3; s.lv.rain = 2;
+  const human = C.estimateIncome(s);
+  s.robots.koro = 1;
+  const withRobo = C.estimateIncome(s);
+  assert.ok((withRobo - human) / withRobo < 0.15, `さいしょの ロボの わりあい ${((withRobo - human) / withRobo).toFixed(2)}`);
+  s.lv.robo = 6; s.robots.koro = 8;
+  assert.ok(C.estimateIncome(s) > withRobo * 1.3);
+  const a = C.roboStats('koro', 1), b = C.roboStats('koro', 5, 3);
+  assert.ok(b.carry > a.carry && b.spd > a.spd && b.mul > a.mul);
+  assert.ok(C.capsuleCost(0) > C.upgradeCost('magnet', 0, 0) * 10);
+});

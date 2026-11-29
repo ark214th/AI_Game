@@ -1,7 +1,9 @@
 // きまり（お金・強化・ロボ・へや・ほぞん）。がめんや おとには さわらない。
 // node --test で しらべられるように、DOM を つかわない。
 
-export const SAVE_KEY = 'kinko-coin-v1';
+// バランスを 大きく かえたら ばんごうを 上げる（古い データは つかわず、さいしょから に なる）
+export const SAVE_KEY = 'kinko-coin-v2';
+export const OLD_KEYS = ['kinko-coin-v1'];
 export const MAX_MONEY = 1e300;
 
 // ---------- 大きな 数の よみかた ----------
@@ -84,7 +86,7 @@ export const TIER_W = [0.82, 0.15, 0.03];
 export const TIER_AVG = TIER_MUL.reduce((s, m, i) => s + m * TIER_W[i], 0);
 
 // つぎの へやへの とびらの ねだん
-export let DOOR_K = 600, DOOR_G = 2.0;
+export let DOOR_K = 800, DOOR_G = 2.0;
 export function setDoor(k, g) { DOOR_K = k; DOOR_G = g; }
 export function doorCost(room) {
   return Math.round(DOOR_K * Math.pow(DOOR_G, room) * coinBase(room) * (room === LAST_ROOM ? 1.5 : 1));
@@ -100,7 +102,8 @@ export const UPGRADES = [
   { id: 'rain', icon: '🌧️', name: 'コインの 雨', desc: 'コインが たくさん ふる', base: 60, grow: 2.4, max: 16 },
   { id: 'machine', icon: '🏭', name: 'コインマシン', desc: 'なにも しなくても お金が ふえる', base: 300, grow: 2.2, max: 0 },
   { id: 'fever', icon: '🌟', name: 'ゴールデンタイム', desc: 'ゴールデンタイムが 長く なる', base: 500, grow: 3.0, max: 10 },
-  { id: 'slots', icon: '🏠', name: 'ロボの いえ', desc: 'いっしょに 来る ロボが ふえる', base: 800, grow: 9, max: 7 },
+  { id: 'robo', icon: '🔧', name: 'ロボパワー', desc: 'ロボが 速く たくさん はこべる', base: 1500, grow: 3.2, max: 0 },
+  { id: 'slots', icon: '🏠', name: 'ロボの いえ', desc: 'いっしょに 来る ロボが ふえる', base: 3000, grow: 7, max: 7 },
   { id: 'auto', icon: '📡', name: 'オートてんそう', desc: 'ふくろが いっぱいに なると 自動で ちょきん', base: 6000, grow: 1, max: 1 },
 ];
 export const UPG = Object.fromEntries(UPGRADES.map(u => [u.id, u]));
@@ -138,6 +141,7 @@ export function upgradeText(id, lv) {
     case 'machine': return lv ? `レベル ${lv}` : 'まだ ない';
     case 'fever': return `${stats.fever(lv)}秒`;
     case 'slots': return `${stats.slots(lv)}たい`;
+    case 'robo': return lv ? `ねだん${Math.round(Math.pow(1.3, lv) * 10) / 10}倍 +${lv}こ` : 'ふつう';
     case 'auto': return lv ? 'うごいてる' : 'まだ ない';
   }
   return '';
@@ -151,37 +155,48 @@ export const RARITY = [
   { id: 'UR', name: 'ウルトラレア', color: '#ff8a2a', w: 0.035 },
   { id: 'LR', name: 'レジェンド', color: '#ffd23a', w: 0.005 },
 ];
-// spd：はやさ、rad：すいこむ はんい、mul：ひろった コインの ねだん倍
+// ロボは コインを はこんで ちょきんマシンまで 行き来する。
+// spd：はやさ、carry：いちどに はこべる まい数、rad：ひろう はんい、mul：はこんだ コインの ねだん倍
 export const ROBOTS = [
-  { id: 'koro', name: 'コロロボ', r: 0, shape: 'ball', color: '#7fa8d6', spd: 120, rad: 34, mul: 1 },
-  { id: 'piko', name: 'ピコロボ', r: 0, shape: 'ball', color: '#6fd27a', spd: 135, rad: 30, mul: 1.1 },
-  { id: 'pon', name: 'ポンロボ', r: 0, shape: 'tank', color: '#ffa55a', spd: 110, rad: 42, mul: 1 },
-  { id: 'jet', name: 'ジェットロボ', r: 1, shape: 'jet', color: '#ff5d5d', spd: 210, rad: 36, mul: 1.3 },
-  { id: 'magne', name: 'マグネロボ', r: 1, shape: 'magnet', color: '#3f7bff', spd: 140, rad: 80, mul: 1.3 },
-  { id: 'boost', name: 'ブーストロボ', r: 1, shape: 'tank', color: '#1fc9b0', spd: 170, rad: 50, mul: 1.6 },
-  { id: 'rocket', name: 'ロケットロボ', r: 2, shape: 'jet', color: '#ff3fa0', spd: 280, rad: 50, mul: 2 },
-  { id: 'thunder', name: 'サンダーロボ', r: 2, shape: 'star', color: '#ffe23f', spd: 330, rad: 46, mul: 2.2 },
-  { id: 'double', name: 'ダブルロボ', r: 2, shape: 'magnet', color: '#9a6bff', spd: 190, rad: 90, mul: 3 },
-  { id: 'galaxy', name: 'ギャラクシーロボ', r: 3, shape: 'star', color: '#6a4cff', spd: 300, rad: 110, mul: 5 },
-  { id: 'crystal', name: 'クリスタルロボ', r: 3, shape: 'ball', color: '#5ff0ff', spd: 260, rad: 130, mul: 6 },
-  { id: 'king', name: 'ゴールデンキング', r: 4, shape: 'crown', color: '#ffc81f', spd: 360, rad: 170, mul: 15 },
-  { id: 'dragon', name: 'レインボードラゴン', r: 4, shape: 'dragon', color: '#ff6ad5', spd: 420, rad: 150, mul: 20 },
+  { id: 'koro', name: 'コロロボ', r: 0, shape: 'ball', color: '#7fa8d6', spd: 80, carry: 2, rad: 26, mul: 1 },
+  { id: 'piko', name: 'ピコロボ', r: 0, shape: 'ball', color: '#6fd27a', spd: 92, carry: 2, rad: 24, mul: 1 },
+  { id: 'pon', name: 'ポンロボ', r: 0, shape: 'tank', color: '#ffa55a', spd: 70, carry: 3, rad: 30, mul: 1 },
+  { id: 'jet', name: 'ジェットロボ', r: 1, shape: 'jet', color: '#ff5d5d', spd: 130, carry: 2, rad: 28, mul: 1.2 },
+  { id: 'magne', name: 'マグネロボ', r: 1, shape: 'magnet', color: '#3f7bff', spd: 90, carry: 4, rad: 50, mul: 1.2 },
+  { id: 'boost', name: 'ブーストロボ', r: 1, shape: 'tank', color: '#1fc9b0', spd: 110, carry: 3, rad: 34, mul: 1.3 },
+  { id: 'rocket', name: 'ロケットロボ', r: 2, shape: 'jet', color: '#ff3fa0', spd: 160, carry: 3, rad: 34, mul: 1.5 },
+  { id: 'thunder', name: 'サンダーロボ', r: 2, shape: 'star', color: '#ffe23f', spd: 190, carry: 3, rad: 32, mul: 1.5 },
+  { id: 'double', name: 'ダブルロボ', r: 2, shape: 'magnet', color: '#9a6bff', spd: 120, carry: 5, rad: 56, mul: 1.8 },
+  { id: 'galaxy', name: 'ギャラクシーロボ', r: 3, shape: 'star', color: '#6a4cff', spd: 180, carry: 5, rad: 60, mul: 2.2 },
+  { id: 'crystal', name: 'クリスタルロボ', r: 3, shape: 'ball', color: '#5ff0ff', spd: 160, carry: 6, rad: 70, mul: 2.4 },
+  { id: 'king', name: 'ゴールデンキング', r: 4, shape: 'crown', color: '#ffc81f', spd: 210, carry: 8, rad: 80, mul: 3.2 },
+  { id: 'dragon', name: 'レインボードラゴン', r: 4, shape: 'dragon', color: '#ff6ad5', spd: 240, carry: 7, rad: 76, mul: 3.5 },
 ];
 export const ROBO = Object.fromEntries(ROBOTS.map(r => [r.id, r]));
-export const ROBO_MAX_LV = 10;
+export const ROBO_MAX_LV = 15;
 
-export function roboStats(id, lv) {
+// lv：ロボの レベル、power：ロボパワーの レベル
+export function roboStats(id, lv, power = 0) {
   const d = ROBO[id];
   const k = Math.max(1, Math.min(ROBO_MAX_LV, lv)) - 1;
-  return { spd: d.spd * (1 + 0.07 * k), rad: d.rad * (1 + 0.08 * k), mul: d.mul * (1 + 0.35 * k) };
+  return {
+    spd: d.spd * (1 + 0.04 * k) * (1 + 0.06 * power),
+    carry: d.carry + Math.floor(k / 2) + power,
+    rad: d.rad * (1 + 0.05 * k),
+    mul: d.mul * (1 + 0.15 * k) * Math.pow(1.3, power),
+  };
 }
 export function roboPower(id, lv) {
   const s = roboStats(id, lv);
-  return s.mul * Math.sqrt(s.spd * s.rad);
+  return s.mul * s.spd * Math.sqrt(s.carry);
+}
+// ロボ 1たいが 1秒に はこぶ コインの めやす（ひろう 時間 ＋ マシンまでの おうふく）
+export function roboRate(st) {
+  return st.carry * st.spd / (st.carry * 160 + 1400);
 }
 
 // カプセルの ねだん（へやが すすむと 高くなる）
-export function capsuleCost(room) { return Math.round(60 * coinBase(room)); }
+export function capsuleCost(room) { return Math.round(400 * coinBase(room)); }
 
 // ガチャを 1かい まわす。rnd は 0〜1 を かえす 関数
 export function rollRobot(rnd = Math.random) {
@@ -221,7 +236,7 @@ export function newSave() {
     maxDigits: 1, maxUnit: 0,
     bag: 0, bagValue: 0,
     pulls: 0, playTime: 0, coins: 0,
-    seen: 0, tut: 0, sound: true, music: true,
+    seen: 0, tut: 0, sound: true, music: true, lite: false,
   };
 }
 
@@ -253,6 +268,7 @@ export function normalize(raw) {
   s.tut = Math.max(0, Math.floor(num(raw.tut)));
   s.sound = raw.sound !== false;
   s.music = raw.music !== false;
+  s.lite = !!raw.lite;
   return s;
 }
 
@@ -288,8 +304,8 @@ export function estimateIncome(save) {
   let human = rate * reach * tripEff;
   let robo = 0, roboMulSum = 0;
   for (const id of ids) {
-    const s = roboStats(id, save.robots[id]);
-    const r = Math.min(rate * 0.5, (s.spd * s.rad) / 9000);
+    const s = roboStats(id, save.robots[id], save.lv.robo);
+    const r = Math.min(rate * 0.5, roboRate(s));
     robo += r; roboMulSum += r * s.mul;
   }
   const total = human + robo;
