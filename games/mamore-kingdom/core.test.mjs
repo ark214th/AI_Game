@@ -236,3 +236,24 @@ test('ほう石は 波を クリアする たびに ちょきんされ、さい�
   assert.equal(m.best['meadow:endless'], 7, 'はてしないの きろくも すぐ のこる');
   e.over = 'lose'; assert.ok(C.applyResult(m, e).newBest);
 });
+
+test('まどうしの 回復は かさならず、こおらせると 止まる。1つの 波の まどうしには 上げんが ある', () => {
+  const heal = (n, stun = 0) => {
+    const g = C.createBattle(C.newMeta(), 'meadow');
+    g.hero.x = g.hero.tx = 900; g.hero.y = g.hero.ty = 500;
+    g.waveActive = true; g.spawns = [];
+    for (let i = 0; i < n; i++) g.spawns.push({ at: 0, type: 'shaman', path: 0, mul: 1, w: 0 });
+    g.spawns.push({ at: 0, type: 'ogre', path: 0, mul: 1, w: 0 });
+    C.step(g, 1 / 30);
+    const ogre = g.enemies.find(e => e.type === 'ogre');
+    ogre.hp = 100;
+    for (const e of g.enemies) if (e.type === 'shaman') e.stunT = stun;
+    for (let i = 0; i < 30; i++) C.step(g, 1 / 30);
+    return Math.round(ogre.hp - 100);
+  };
+  const one = heal(1);
+  assert.ok(one > 5, `1たいで ${one}`);
+  assert.equal(heal(5), one, '5たいに かこまれても 1たいぶん');
+  assert.equal(heal(3, 5), 0, 'こおっている あいだは 回復しない');
+  for (let w = 0; w < 80; w++) for (const grp of C.waveSpec(0, w, true)) if (grp.type === 'shaman') assert.ok(grp.count <= 3 + Math.floor(w / 6), `波${w + 1}: ${grp.count}`);
+});

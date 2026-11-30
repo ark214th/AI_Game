@@ -438,8 +438,13 @@ export function step(g, dt) {
     if (e.slowT > 0) { e.slowT -= dt; if (e.slowT <= 0) e.slow = 0; }
     if (e.vulnT > 0) e.vulnT -= dt;
     if (e.burnT > 0) { e.burnT -= dt; e.hp -= e.burn * dt * (e.vulnT > 0 ? e.vuln : 1); if (e.hp <= 0) { e.hp = 0; damage(g, e, 1, true); continue; } }
-    if (E.heal) {
-      for (const o of g.enemies) if (o !== e && !o.dead && o.hp < o.maxHp && hyp(o.x - e.x, o.y - e.y) < E.healR) o.hp = Math.min(o.maxHp, o.hp + E.heal * e.mul * dt);
+    // まどうしの 回復。何たいに かこまれても うけとるのは 1たいぶんだけ（あとで まとめて 足す）。
+    // こおって 止まっている まどうしは まほうが つかえない
+    if (E.heal && e.stunT <= 0) {
+      let any = false;
+      for (const o of g.enemies) if (o !== e && !o.dead && o.hp < o.maxHp && hyp(o.x - e.x, o.y - e.y) < E.healR) { o.healIn = Math.max(o.healIn || 0, E.heal * e.mul); any = true; }
+      e.healFxT = (e.healFxT || 0) - dt;
+      if (any && e.healFxT <= 0) { e.healFxT = 1.2; ev(g, { t: 'heal', x: e.x, y: e.y, r: E.healR }); }
     }
     if (E.aura) {
       e.auraT -= dt;
@@ -462,6 +467,7 @@ export function step(g, dt) {
       ev(g, { t: 'leak', x: e.x, y: e.y, n: e.leak });
     }
   }
+  for (const e of g.enemies) if (e.healIn) { if (!e.dead) e.hp = Math.min(e.maxHp, e.hp + e.healIn * dt); e.healIn = 0; }
   useBlockers(g, dt);
   stepHero(g, dt);
   // タワー

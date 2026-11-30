@@ -108,6 +108,8 @@ export const UNLOCK = [
   { type: 'goblin', from: 0 }, { type: 'wolf', from: 1 }, { type: 'bat', from: 3 }, { type: 'slime', from: 4 },
   { type: 'knight', from: 6 }, { type: 'shaman', from: 8 }, { type: 'ogre', from: 9 },
 ];
+// 1つの 波に 出る 数の 上げん（まどうしが 多すぎると 回復しあって たおせなくなる）
+const MAX_COUNT = { shaman: eff => 3 + Math.floor(eff / 6) };
 const GAP = { goblin: 0.7, wolf: 0.5, bat: 0.8, slime: 1.0, knight: 1.4, shaman: 2.2, ogre: 3.2 };
 
 export const HEROES = {
@@ -202,9 +204,13 @@ export function waveSpec(si, w, endless = false) {
   }
   const groups = [];
   let delay = 0;
+  // 上げんの ある てき（まどうし）で あまった ぶんは、ほかの てきに まわす（波の 強さと ゴールドは かえない）
+  const cap = type => (MAX_COUNT[type] ? MAX_COUNT[type](eff) : Infinity);
+  const even = budget / picks.length, free = picks.filter(t => cap(t) * ENEMIES[t].cost >= even);
+  const spare = picks.reduce((s, t) => s + Math.max(0, even - cap(t) * ENEMIES[t].cost), 0);
   picks.forEach((type, i) => {
-    const share = budget / picks.length;
-    const count = Math.max(1, Math.round(share / ENEMIES[type].cost));
+    const share = free.includes(type) ? even + (free.length ? spare / free.length : 0) : even;
+    const count = Math.min(cap(type), Math.max(1, Math.round(share / ENEMIES[type].cost)));
     const gap = GAP[type] * (1 - Math.min(0.45, eff * 0.015));
     groups.push({ type, count, gap, delay, path: (i + w) % np });
     delay += count * gap * 0.55 + 1;

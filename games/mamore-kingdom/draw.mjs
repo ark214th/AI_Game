@@ -396,6 +396,9 @@ export class Renderer {
         case 'upgrade': P(e.evolve ? 30 : 14, e.evolve ? '#ffd84a' : '#9bffb0', e.evolve ? 150 : 100, 3.5, 0.7); this.fx.push({ k: 'r', x: e.x, y: e.y, r: e.evolve ? 70 : 40, col: '#ffd84a', life: 0.5, max: 0.5 }); break;
         case 'leak': this.shake = 0.35; this.fx.push({ k: 't', x: e.x, y: e.y - 40, text: `-${e.n}`, col: '#ff6a6a', life: 1, max: 1, big: true }); break;
         case 'heroUp': case 'soldierUp': P(8, '#9bffb0', 70, 3, 0.5); break;
+        case 'heal': this.fx.push({ k: 'r', x: e.x, y: e.y, r: e.r, col: '#7dff9a', life: 0.6, max: 0.6, fill: true });
+          for (let i = 0; i < 3; i++) this.fx.push({ k: 't', x: e.x + (Math.random() - 0.5) * 60, y: e.y - 10 - Math.random() * 20, text: '+', col: '#7dff9a', life: 0.7, max: 0.7 });
+          break;
         case 'skill':
           if (e.id === 'meteor') { this.fx.push({ k: 'm', x: e.x, y: e.y, r: e.r, life: 0.5, max: 0.5 }); this.shake = 0.5; }
           else if (e.id === 'spin') { this.fx.push({ k: 'r', x: e.x, y: e.y, r: e.r, col: '#ffe14a', life: 0.5, max: 0.5, fill: true }); this.shake = 0.3; }
