@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#ffc6de">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ファッションショー">
+  <meta name="description" content="おだいに あわせて ふくを えらび、ランウェイで ポーズを きめる ファッションショーの ゲーム。">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <title>きらきら ファッションショー</title>
+</head>
+<body>
+<main id="game">
+  <canvas id="world" aria-label="ゲームがめん"></canvas>
+
+  <!-- タイトル -->
+  <section id="title" class="screen">
+    <div class="logo">
+      <span class="sub">おしゃれして ランウェイへ！</span>
+      <h1>きらきら<br>ファッションショー</h1>
+    </div>
+    <button id="playBtn" class="big">あそぶ</button>
+  </section>
+
+  <!-- マップ -->
+  <section id="map" class="screen" hidden>
+    <div id="mapHead"><span class="pill">🏆 <b id="medalCount">0</b></span></div>
+    <div id="nodes"></div>
+    <div id="mapBar">
+      <button id="freeBtn" class="chip">👗 じゆうに きがえ</button>
+      <button id="albumBtn" class="chip">📖 アルバム</button>
+      <button id="setBtn" class="chip icon" aria-label="せってい">⚙️</button>
+    </div>
+  </section>
+
+  <!-- おだい はっぴょう -->
+  <section id="intro" class="screen shade" hidden>
+    <div class="intro-card">
+      <div id="introShow" class="intro-show"></div>
+      <div class="intro-lead">きょうの おだいは……</div>
+      <div id="introTheme" class="intro-theme"></div>
+      <div id="introTime" class="intro-time"></div>
+      <div class="row">
+        <button id="introBack" class="chip">もどる</button>
+        <button id="introGo" class="big">スタート！</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- きがえ -->
+  <div id="dressUI" hidden>
+    <div id="topbar">
+      <div id="themeChip" class="pill"><span id="themeIcon"></span><b id="themeName"></b><span id="themeStars" class="stars"></span></div>
+      <div id="timer"><b id="timeNum">60</b></div>
+    </div>
+    <aside id="panel">
+      <nav id="tabs"></nav>
+      <div id="grid"></div>
+      <div id="foot">
+        <div id="colors"></div>
+        <div id="footBtns">
+          <button id="doneBtn" class="big done">できた！</button>
+          <button id="walkBtn" class="chip" hidden>✨ ランウェイ</button>
+          <button id="photoBtn" class="chip" hidden>📷 しゃしん</button>
+          <button id="freeBack" class="chip" hidden>もどる</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ランウェイ -->
+  <div id="tapLayer" hidden></div>
+
+  <!-- けっか -->
+  <div id="resUI" hidden>
+    <div id="resBtns" hidden>
+      <button id="resMap" class="chip">マップ</button>
+      <button id="resAgain" class="chip">↻ もういちど</button>
+      <button id="resNext" class="big">つぎの ショーへ ▶</button>
+    </div>
+    <div id="skipHint">タップで すすむ</div>
+  </div>
+
+  <section id="reward" class="screen shade" hidden>
+    <div class="panel">
+      <h2 id="rewardTitle">あたらしい ふくが とどいたよ！</h2>
+      <div id="rewardItems"></div>
+      <button id="rewardOk" class="big">やったー！</button>
+    </div>
+  </section>
+
+  <section id="album" class="screen shade" hidden>
+    <div class="panel wide">
+      <h2>アルバム</h2>
+      <div id="albumGrid"></div>
+      <p id="albumEmpty">ショーに でると ここに のこるよ</p>
+      <button id="albumClose" class="chip">もどる</button>
+    </div>
+  </section>
+
+  <section id="settings" class="screen shade" hidden>
+    <div class="panel">
+      <h2>せってい</h2>
+      <div class="set-row"><span>おと</span><button id="soundBtn" class="chip"></button></div>
+      <div class="set-row"><span>じかん</span><div id="timeBtns" class="seg"></div></div>
+      <div class="set-row"><span>はだの いろ</span><div id="skinBtns" class="seg"></div></div>
+      <div class="set-row"><span>はじめから</span><button id="resetBtn" class="chip warn">けす</button></div>
+      <button id="setClose" class="big">とじる</button>
+    </div>
+  </section>
+
+  <div id="toast" aria-live="polite"></div>
+  <div id="flash"></div>
+</main>
+<script type="module" src="app.mjs"></script>
+</body>
+</html>
