@@ -1,127 +1,152 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { ITEMS, ITEM, THEMES, THEME_KEYS, STAGES, START_ITEMS, TAGS, COLORS, SLOT_INFO, RIVALS } from './data.mjs';
 import * as C from './core.mjs';
-import { ITEMS, ITEM, SHOWS, GIFTS, START_ITEMS, BONUS_ITEMS, SETS, THEMES, COLORS, SLOTS } from './data.mjs';
 
-const seq = vals => { let i = 0; return () => vals[i++ % vals.length]; };
-const dress = (...pairs) => pairs.reduce((o, [id, c]) => C.wear(o, id, c), C.newOutfit());
-
-test('ワンピースを きると うえと したが ぬげ、うえを きると ワンピースが ぬげる', () => {
-  let o = dress(['apron']);
-  assert.equal(o.top, null); assert.equal(o.bottom, null); assert.equal(o.dress.id, 'apron');
-  o = C.wear(o, 'border');
-  assert.equal(o.dress, null); assert.equal(o.top.id, 'border'); assert.equal(o.bottom.id, 'skirt');
-});
-
-test('いろは えらべる いろだけ。きまった いろの ふくは かわらない', () => {
-  let o = dress(['loafers', 'pink']);
-  assert.equal(o.shoes.c, 'pink');
-  o = C.recolor(o, 'shoes', 'green');
-  assert.equal(o.shoes.c, 'pink');
-  o = dress(['glass', 'red']);
-  assert.equal(o.shoes.c, 'white');
-  o = C.recolor(o, 'hair', 'pink'); assert.equal(o.hairColor, 'pink');
-});
-
-test('どの おだいも、ぴったりの ふくを そろえると ★5つ・セットに なる', () => {
-  for (const set of SETS) {
-    const o = set.items.reduce((a, id) => C.wear(a, id), C.newOutfit());
-    const t = C.themeScore(o, set.theme);
-    assert.equal(t.pts, C.THEME_MAX, set.theme);
-    assert.equal(t.card, 10);
-    assert.ok(C.setOf(o, set.theme), set.theme);
-  }
-});
-
-test('はじめの ふくは おだいの てんが ひくく、さむい おだいに みずぎは ちぐはぐ', () => {
-  const o = C.newOutfit();
-  for (const th of Object.keys(THEMES)) assert.equal(C.themeScore(o, th).card, 1);
-  const sw = dress(['swimsuit'], ['sandals']);
-  const t = C.themeScore(sw, 'yuki');
-  assert.equal(t.pts, 0); assert.deepEqual(t.clashes, ['swimsuit', 'sandals']);
-  assert.equal(C.catComment(t, 'yuki'), 'さむそう！');
-});
-
-test('いろを そろえると うさぎ せんせいの てんが あがる', () => {
-  assert.equal(C.colorScore(C.newOutfit()).card, 4);
-  const pink = dress(['tee', 'pink'], ['skirt', 'pink'], ['flats', 'pink'], ['ribbon', 'pink']);
-  assert.equal(C.colorScore(pink).card, 10);
-  const two = dress(['tee', 'pink'], ['skirt', 'white'], ['flats', 'pink'], ['ribbon', 'white']);
-  assert.equal(C.colorScore(two).card, 8);
-  assert.ok(C.colorScore(two).two);
-});
-
-test('タップの タイミングと ポーズの てん', () => {
-  assert.equal(C.judgeTap(0.05), 'perfect');
-  assert.equal(C.judgeTap(-0.25), 'good');
-  assert.equal(C.judgeTap(0.6), null);
-  assert.equal(C.poseScore(['perfect', 'perfect', 'perfect']), 10);
-  assert.equal(C.poseScore(['miss', 'miss', 'miss']), 4);
-});
-
-test('はじめの ふくの ままでは 1いに なれず、すこし がんばれば なれる', () => {
-  const lineup = C.rivalLineup(0).map(r => r.total);
-  const lazy = C.scoreShow(C.newOutfit(), 'picnic', ['perfect', 'perfect', 'perfect']);
-  assert.ok(C.rankOf(lazy.total, lineup) > 1);
-  const some = dress(['border', 'yellow'], ['shorts', 'blue'], ['flowercrown', 'yellow']);
-  const s = C.scoreShow(some, 'picnic', ['good', 'good', 'perfect']);
-  assert.equal(C.rankOf(s.total, lineup), 1);
-});
-
-test('どの ショーも、そこまでに もらえる ふくで 1いに なれる', () => {
-  const save = C.newSave();
-  SHOWS.forEach((sh, i) => {
-    const th = sh.theme;
-    let o = C.newOutfit();
-    // もっている ふくで おだいに あう ものを きる（いろは ピンクに そろえる）
-    for (const slot of ['dress', 'top', 'bottom', 'shoes', 'head', 'hand']) {
-      const it = ITEMS.find(x => x.slot === slot && save.unlocked.includes(x.id) && x.themes.includes(th) && !(slot !== 'dress' && (slot === 'top' || slot === 'bottom') && o.dress));
-      if (it) o = C.wear(o, it.id, C.colorsOf(it).includes('pink') ? 'pink' : undefined);
-    }
-    const s = C.scoreShow(o, th, ['good', 'perfect', 'good']);
-    const rank = C.rankOf(s.total, C.rivalLineup(i).map(r => r.total));
-    assert.equal(rank, 1, `${sh.id}: ${s.total}`);
-    C.applyResult(save, i, rank, () => 0);
-  });
-  assert.equal(save.cleared, SHOWS.length);
-});
-
-test('ごほうび：1いで つぎの ふく、それいがいは おまけ。おなじ ものは 2かい もらえない', () => {
-  const save = C.newSave();
-  let got = C.applyResult(save, 0, 2, seq([0]));
-  assert.equal(got.length, 1); assert.ok(BONUS_ITEMS.includes(got[0]));
-  assert.equal(save.cleared, 0); assert.equal(save.best.park, 2);
-  got = C.applyResult(save, 0, 1);
-  assert.deepEqual(got, GIFTS[0]); assert.equal(save.cleared, 1); assert.equal(save.best.park, 1);
-  C.applyResult(save, 0, 3);
-  assert.equal(save.best.park, 1);
-});
-
-test('ライバルの ふだは たすと ごうけいに なり、1〜10の あいだ', () => {
-  for (const total of [9, 16, 27]) {
-    const cards = C.splitScore(total, seq([0.1, 0.5, 0.9, 0.3]));
-    assert.equal(cards.reduce((a, b) => a + b, 0), total);
-    assert.ok(cards.every(v => v >= 1 && v <= 10));
-  }
-  const o = C.rivalOutfit('umi', 5);
-  assert.ok(C.themeScore(o, 'umi').pts >= 2);
-});
-
-test('ほぞんの データが こわれていても あそべる', () => {
-  const n = C.normalize({ unlocked: ['zzz', 'sailor'], cleared: 99, time: 7, skin: 9, outfit: { hair: 'nope', top: { id: 'sailor', c: 'purple' }, head: { id: 'tiara', c: 'red' } }, album: [{ outfit: null }, { outfit: {} }] });
-  assert.ok(n.unlocked.includes('sailor')); assert.ok(!n.unlocked.includes('zzz'));
-  assert.equal(n.cleared, SHOWS.length); assert.equal(n.time, 60); assert.equal(n.skin, 0);
-  assert.equal(n.outfit.top.id, 'sailor'); assert.equal(n.outfit.head, null);
-  assert.equal(n.album.length, 1);
-  assert.deepEqual(C.normalize(null).unlocked, START_ITEMS);
-});
+const KANJI = /[一-鿿]/;
+const seq = (...v) => { let i = 0; return () => v[i++ % v.length]; };
 
 test('がめんに でる ことばに かんじが ない', () => {
-  const kanji = /[一-鿿]/;
-  for (const it of ITEMS) assert.ok(!kanji.test(it.name), it.name);
-  for (const sh of SHOWS) assert.ok(!kanji.test(sh.name), sh.name);
-  for (const th of Object.values(THEMES)) assert.ok(!kanji.test(th.name));
-  for (const c of Object.values(COLORS)) assert.ok(!kanji.test(c.name));
-  assert.equal(new Set(ITEMS.map(i => i.id)).size, ITEMS.length);
-  for (const it of ITEMS) assert.ok(SLOTS.includes(it.slot));
+  const words = [
+    ...ITEMS.map(it => it.name), ...Object.values(THEMES).flatMap(t => [t.name, t.hint]),
+    ...STAGES.map(s => s.name), ...Object.values(TAGS).map(t => t.word), ...Object.values(COLORS).map(c => c.name),
+    ...Object.values(SLOT_INFO).map(s => s.name), ...RIVALS.map(r => r.name),
+  ];
+  for (const w of words) assert.ok(!KANJI.test(w), w);
+});
+
+test('ワンピースを きると うえと したが ぬげ、うえを きると もどる', () => {
+  let o = C.newOutfit();
+  o = C.wear(o, 'princess', 'pink');
+  assert.equal(o.dress.id, 'princess'); assert.equal(o.top, null); assert.equal(o.bottom, null);
+  o = C.wear(o, 'sweater');
+  assert.equal(o.dress, null); assert.ok(o.top && o.bottom);
+  o = C.recolor(o, 'top', 'red'); assert.equal(o.top.c, 'red');
+  o = C.recolor(o, 'top', 'ないいろ'); assert.equal(o.top.c, 'red');
+  o = C.wear(o, 'nekomimi'); o = C.takeOff(o, 'head'); assert.equal(o.head, null);
+});
+
+test('はでな ふくは あう おだいで たかく、あわない おだいで ひくい', () => {
+  // たかい ふくでも、むじょうけんに つよい わけでは ない
+  const cases = [['princess', 'hime', 'natsu'], ['swimsuit', 'natsu', 'fuyu'], ['kigurumi', 'okashi', 'cool'], ['santa', 'xmas', 'natsu'], ['witch', 'yume', 'genki']];
+  for (const [id, good, bad] of cases) {
+    assert.ok(C.fitOf(id, good) >= 8, `${id} は ${good} で たかい (${C.fitOf(id, good)})`);
+    assert.ok(C.fitOf(id, bad) < 0, `${id} は ${bad} で ひくい (${C.fitOf(id, bad)})`);
+  }
+});
+
+test('どの たかい ふくも、どこかの おだいでは マイナス', () => {
+  for (const it of ITEMS.filter(i => i.price >= 400)) {
+    const vals = THEME_KEYS.map(k => C.fitOf(it.id, k));
+    assert.ok(Math.min(...vals) < 0, it.id);
+    assert.ok(Math.max(...vals) >= 6, it.id);
+  }
+});
+
+test('ねこ せんせいの ふだは 1〜10、コメントに かんじが ない', () => {
+  for (const k of THEME_KEYS) {
+    const t = C.themeScore(C.newOutfit(), k);
+    assert.ok(t.card >= 1 && t.card <= 10);
+    assert.ok(!KANJI.test(C.catComment(t, k)));
+  }
+  let o = C.newOutfit();
+  for (const id of ['santa', 'boots', 'santahat', 'present']) o = C.wear(o, id);
+  const t = C.themeScore(o, 'xmas');
+  assert.ok(t.card >= 9, String(t.card));
+  assert.ok(C.themeScore(o, 'natsu').card <= 2);
+});
+
+test('うさぎ せんせい：おだいの いろで そろえると たかい', () => {
+  let o = C.newOutfit();
+  const th = THEMES.hime, c = th.colors[0];
+  o = C.wear(o, 'blouse', c); o = C.wear(o, 'pleats', c); o = C.wear(o, 'pumps', c);
+  let bad = C.newOutfit();
+  bad = C.wear(bad, 'tee', 'black'); bad = C.wear(bad, 'skirt', 'green'); bad = C.wear(bad, 'flats', 'orange');
+  assert.ok(C.colorScore(o, 'hime').card > C.colorScore(bad, 'hime').card);
+  assert.ok(!KANJI.test(C.rabbitComment(C.colorScore(o, 'hime'))));
+});
+
+test('おだいは まいかい ランダムで、つづけて おなじに ならない', () => {
+  for (let i = 0; i < 50; i++) assert.notEqual(C.pickTheme('yume'), 'yume');
+  const seen = new Set(Array.from({ length: 300 }, () => C.pickTheme(null)));
+  assert.equal(seen.size, THEME_KEYS.length);
+});
+
+test('ステージが あがるほど ライバルが つよい', () => {
+  const mid = i => C.rivalTotals(i, () => 0.5);
+  for (let i = 1; i < STAGES.length; i++) assert.ok(mid(i)[0] > mid(i - 1)[0]);
+  assert.equal(C.rankOf(20, [20, 18, 10]), 1, 'おなじ てんなら あなたが うえ');
+  assert.equal(C.rankOf(5, [20, 18, 10]), 4);
+  const cards = C.splitScore(17, seq(0.1, 0.5, 0.9));
+  assert.equal(cards.reduce((a, b) => a + b), 17);
+});
+
+test('さいしょの ふくだけでも、さいしょの ステージは 1いを ねらえる', () => {
+  // どの おだいでも、もちものだけで ねこ＋うさぎ＋くま(10) が 1いの ライバル より うえに なれる
+  const top = STAGES[0].rival[0] + 2;
+  for (const k of THEME_KEYS) {
+    let bestT = 0;
+    for (const id of START_ITEMS) bestT = Math.max(bestT, C.fitOf(id, k));
+    // ベストな くみあわせを ざっくり：スロットごとに いちばん よい もの
+    let o = C.newOutfit();
+    for (const slot of ['hair', 'top', 'bottom', 'dress', 'shoes', 'head', 'hand']) {
+      const l = START_ITEMS.filter(id => ITEM[id].slot === slot).sort((a, b) => C.fitOf(b, k) - C.fitOf(a, k));
+      if (l.length && (slot === 'hair' || C.fitOf(l[0], k) > 0 || slot === 'shoes')) o = C.wear(o, l[0], THEMES[k].colors[0]);
+    }
+    const sc = C.scoreShow(o, k, ['perfect', 'perfect', 'perfect']);
+    assert.ok(sc.total >= top - 2, `${k}: ${sc.total} / ${top}`);
+  }
+});
+
+test('コインと おみせ', () => {
+  const s = C.newSave();
+  assert.ok(C.coinsFor(1, 20, 0) > C.coinsFor(4, 20, 0));
+  assert.ok(C.coinsFor(1, 25, 0) > C.coinsFor(1, 10, 0), 'コーデが よいと コインも ふえる');
+  assert.ok(C.coinsFor(1, 20, 5) > C.coinsFor(1, 20, 0), 'うえの ステージは コインが おおい');
+  assert.equal(C.buy(s, 'sweater'), false, 'コインが ないと かえない');
+  s.coins = 1000;
+  assert.equal(C.buy(s, 'sweater'), true);
+  assert.ok(s.owned.includes('sweater')); assert.equal(s.coins, 1000 - ITEM.sweater.price);
+  assert.equal(C.buy(s, 'sweater'), false, 'おなじ ものは 2かい かえない');
+  assert.equal(C.buy(s, 'queen'), false, 'かんむりは うって いない');
+});
+
+test('1いで つぎの ステージ、さいごの 1いで かんむり', () => {
+  const s = C.newSave();
+  let r = C.applyResult(s, 0, 2, 15);
+  assert.equal(r.newStage, false); assert.equal(s.stage, 0); assert.ok(r.coins > 0); assert.equal(s.best.s1, 2);
+  r = C.applyResult(s, 0, 1, 20);
+  assert.equal(r.newStage, true); assert.equal(s.stage, 1); assert.equal(s.best.s1, 1);
+  r = C.applyResult(s, 0, 1, 20);
+  assert.equal(r.newStage, false, 'まえの ステージで 1いでも すすまない');
+  s.stage = STAGES.length - 1;
+  r = C.applyResult(s, STAGES.length - 1, 1, 28);
+  assert.equal(r.crown, true); assert.ok(s.owned.includes('queen'));
+  assert.equal(C.applyResult(s, STAGES.length - 1, 1, 28).crown, false);
+});
+
+test('まえの ほぞん（v1）を ひきつぐ', () => {
+  const old = { v: 1, unlocked: ['tee', 'princess', 'tiara', 'nonexistent'], cleared: 3, sound: false, time: 90, skin: 1, outfit: { hair: 'bun', hairColor: 'pink', dress: { id: 'princess', c: 'pink' }, shoes: { id: 'flats', c: 'pink' } } };
+  const s = C.migrateV1(old);
+  assert.ok(s.owned.includes('princess') && s.owned.includes('tiara'));
+  assert.ok(!s.owned.includes('nonexistent'));
+  assert.equal(s.coins, 350); assert.equal(s.stage, 0);
+  assert.equal(s.sound, false); assert.equal(s.time, 90); assert.equal(s.outfit.dress.id, 'princess');
+});
+
+test('こわれた ほぞんでも うごく', () => {
+  const s = C.normalize({ owned: 'x', coins: -5, stage: 99, outfit: { dress: { id: 'princess', c: 'pink' } }, lastTheme: 'zzz' });
+  assert.equal(s.coins, 0); assert.equal(s.stage, STAGES.length - 1); assert.equal(s.lastTheme, null);
+  assert.equal(s.outfit.dress, null, 'もっていない ふくは ぬぐ');
+  for (const id of START_ITEMS) assert.ok(s.owned.includes(id));
+  assert.deepEqual(C.normalize(null), C.newSave());
+});
+
+test('ライバルの ふくは おだいに あう もの', () => {
+  for (const k of THEME_KEYS) {
+    for (const seed of [1, 42, 77, 1234]) {
+      const t = C.themeScore(C.rivalOutfit(k, seed), k);
+      assert.ok(t.parts.filter(p => ITEM[p.id].slot !== 'hair').every(p => p.v >= 0), `${k}: ${t.parts.map(p => p.id + p.v)}`);
+    }
+  }
 });

@@ -1,15 +1,19 @@
-import { ITEMS, ITEM, SLOTS, SLOT_INFO, OPTIONAL, COLORS, HAIR_COLORS, HAIR_KEYS, SKINS, THEMES, SHOWS, JUDGES, TIME_CHOICES, SET_BONUS } from './data.mjs';
+import { ITEMS, ITEM, SLOTS, SLOT_INFO, OPTIONAL, COLORS, HAIR_COLORS, HAIR_KEYS, SKINS, THEMES, STAGES, JUDGES, TIME_CHOICES, RIVALS } from './data.mjs';
 import * as C from './core.mjs';
 import * as D from './draw.mjs';
 import { Sound } from './audio.mjs';
 
 const $ = id => document.getElementById(id);
-const STORE = 'kirakira-fashion-v1';
+const STORE = 'kirakira-fashion-v2', OLD_STORE = 'kirakira-fashion-v1';
 const FONT = '"Hiragino Maru Gothic ProN","Hiragino Sans","Rounded Mplus 1c",system-ui,sans-serif';
 
 // ---------- ほぞん ----------
 let save;
-try { save = C.normalize(JSON.parse(localStorage.getItem(STORE) || 'null')); } catch { save = C.newSave(); }
+try {
+  const raw = localStorage.getItem(STORE);
+  if (raw) save = C.normalize(JSON.parse(raw));
+  else { const old = localStorage.getItem(OLD_STORE); save = old ? C.migrateV1(JSON.parse(old)) : C.newSave(); }
+} catch { save = C.newSave(); }
 // ?all=1 で ためす ときは ほぞん しない（ふだんの データを よごさない）
 const noSave = new URLSearchParams(location.search).has('all');
 const persist = () => { if (noSave) return; try { localStorage.setItem(STORE, JSON.stringify(save)); } catch { /* ほぞん できなくても あそべる */ } };
@@ -20,22 +24,24 @@ let W = 1024, H = 768, DPR = 1;
 
 // ---------- じょうたい ----------
 let scene = 'title';            // title / map / intro / dress / runway / results
-let mode = 'show';              // show / free
-let showIdx = 0, attempt = 0;
+let mode = 'show';              // show / free / shop
+let stageIdx = 0, themeKey = 'yume', attempt = 0;
 let outfit = save.outfit;
 let tab = 'top';
+let trying = null;              // おみせで ためしに きている ふく
 let timeLeft = 60, timeTotal = 60, timerOn = false, ended = false, lastSec = -1;
 let T = 0, lastNow = performance.now();
 let fx = { pose: 'idle', until: 0, mouth: 'smile' };
 let blinkAt = 2, blinkUntil = 0;
 let parts = [], texts = [];
 let run = null, res = null;
-let shownPts = 0;
 let titleLook = 0;
 const later = [];
 const after = (sec, fn) => later.push({ at: T + sec, fn });
 const rand = (a, b) => a + Math.random() * (b - a);
-const theme = () => (mode === 'show' ? SHOWS[showIdx].theme : null);
+const theme = () => (mode === 'show' ? themeKey : null);
+const venue = () => (THEMES[themeKey] ? THEMES[themeKey].venue : 'star');
+const owns = id => save.owned.includes(id);
 
 // ---------- がめんの おおきさ ----------
 function resize() {
@@ -59,57 +65,62 @@ function toast(text, sec = 1.8) {
   clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), sec * 1000);
 }
 function flash() { const f = $('flash'); f.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('on'))); }
+function paintCoins() { for (const id of ['coinNum', 'mapCoins']) $(id).textContent = save.coins; }
 
 // ---------- タイトル ----------
 const TITLE_LOOKS = [
   [['bun', 'pink'], ['princess', 'pink'], ['glass'], ['tiara', 'blue'], ['wand', 'yellow']],
+  [['twin', 'brown'], ['santa', 'red'], ['boots', 'white'], ['santahat'], ['present', 'green']],
   [['fluffy', 'blonde'], ['idoldress', 'purple'], ['longboots', 'white'], ['heartband', 'pink'], ['mic', 'purple']],
-  [['twin', 'brown'], ['border', 'pink'], ['shorts', 'blue'], ['sneakers', 'white'], ['flowercrown', 'pink'], ['basket', 'pink']],
-  [['long', 'black'], ['partydress', 'blue'], ['pumps', 'blue'], ['katyusha', 'yellow'], ['bouquet', 'pink']],
+  [['long', 'black'], ['witch', 'purple'], ['heels', 'purple'], ['witchhat', 'purple'], ['lantern', 'yellow']],
+  [['bob', 'brown'], ['kigurumi', 'brown'], ['slippers', 'white'], ['plush', 'pink']],
 ].map(list => list.reduce((o, [id, c], i) => (i === 0 ? { ...o, hair: id, hairColor: c } : C.wear(o, id, c)), C.newOutfit()));
 
 function goTitle() { scene = 'title'; show('title'); sound.bgm('dress'); }
 
-// ---------- マップ ----------
-const NODE_POS = [[0.12, 0.62], [0.24, 0.33], [0.37, 0.62], [0.5, 0.33], [0.63, 0.62], [0.75, 0.33], [0.87, 0.6]];
+// ---------- マップ（ステージ） ----------
+const NODE_POS = [[0.12, 0.6], [0.27, 0.33], [0.42, 0.6], [0.57, 0.33], [0.72, 0.6], [0.87, 0.36]];
 function goMap() {
   scene = 'map'; mode = 'show';
   show('map'); sound.bgm('dress'); sound.hurry(false);
+  outfit = C.fixOutfit(save.outfit, save.owned);
   const box = $('nodes'); box.innerHTML = '';
-  const now = Math.min(save.cleared, SHOWS.length - 1);
-  SHOWS.forEach((sh, i) => {
+  STAGES.forEach((st, i) => {
     const b = document.createElement('button');
-    const open = i <= save.cleared;
-    b.className = 'node' + (i === SHOWS.length - 1 ? ' final' : '') + (open ? '' : ' lock') + (open && i === now && !save.best[sh.id] ? ' now' : '');
+    const open = i <= save.stage;
+    b.className = 'node' + (i === STAGES.length - 1 ? ' final' : '') + (open ? '' : ' lock') + (open && i === save.stage && !save.best[st.id] ? ' now' : '');
     b.style.left = NODE_POS[i][0] * 100 + '%'; b.style.top = NODE_POS[i][1] * 100 + '%';
-    const medal = { 1: '🥇', 2: '🥈', 3: '🥉' }[save.best[sh.id]] || '';
-    b.innerHTML = `<span class="ic">${open ? sh.icon : '🔒'}</span><span class="nm">${open ? sh.name : '？？？'}</span>${medal ? `<span class="md">${medal}</span>` : ''}`;
+    const medal = { 1: '🥇', 2: '🥈', 3: '🥉' }[save.best[st.id]] || '';
+    b.innerHTML = `<span class="ic">${open ? st.icon : '🔒'}</span><span class="nm">${open ? st.name : '？？？'}</span>${medal ? `<span class="md">${medal}</span>` : ''}`;
     b.onclick = () => {
-      if (!open) { sound.play('lock'); toast('まえの ショーで 1いに なると いけるよ'); return; }
+      if (!open) { sound.play('lock'); toast('まえの ステージで 1いに なると いけるよ'); return; }
       sound.play('tap'); openIntro(i);
     };
     box.appendChild(b);
   });
-  $('medalCount').textContent = SHOWS.filter(sh => save.best[sh.id] === 1).length;
+  $('medalCount').textContent = STAGES.filter(st => save.best[st.id] === 1).length;
+  paintCoins();
 }
 
-// ---------- おだい はっぴょう ----------
+// ---------- おだい はっぴょう（まいかい ランダム） ----------
 function openIntro(i) {
-  showIdx = i; scene = 'intro';
-  const sh = SHOWS[i], th = THEMES[sh.theme];
-  $('introShow').textContent = `${sh.icon} ${sh.name}`;
+  stageIdx = i; scene = 'intro';
+  themeKey = C.pickTheme(save.lastTheme); save.lastTheme = themeKey; persist();
+  const st = STAGES[i], th = THEMES[themeKey];
+  $('introShow').textContent = `${st.icon} ${st.name}`;
   $('introTheme').textContent = `${th.icon} ${th.name}`;
+  $('introHint').textContent = `🐱「${th.hint}」`;
   $('introTime').textContent = `⏰ ${save.time}びょうで おきがえ`;
-  const el = $('introTheme'); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+  for (const id of ['introTheme', 'introHint']) { const el = $(id); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; }
   show('intro');
   sound.play('drumroll');
   after(1.5, () => { if (scene === 'intro') sound.play('nice'); });
 }
 
-// ---------- きがえ ----------
+// ---------- きがえ・おみせ ----------
 function startDress(m) {
-  mode = m; scene = 'dress'; ended = false;
-  outfit = C.fixOutfit(save.outfit, save.unlocked);
+  mode = m; scene = 'dress'; ended = false; trying = null;
+  outfit = C.fixOutfit(save.outfit, save.owned);
   timeTotal = save.time; timeLeft = timeTotal; timerOn = m === 'show'; lastSec = -1;
   fx = { pose: 'idle', until: 0, mouth: 'smile' };
   parts = []; texts = [];
@@ -117,23 +128,25 @@ function startDress(m) {
   show('dressUI');
   $('panel').style.pointerEvents = '';
   const th = theme();
-  $('themeIcon').textContent = th ? THEMES[th].icon : '👗';
-  $('themeName').textContent = th ? THEMES[th].name : 'じゆうに きがえよう';
-  $('themeStars').hidden = !th;
+  $('themeIcon').textContent = th ? THEMES[th].icon : m === 'shop' ? '🛍️' : '👗';
+  $('themeName').textContent = th ? THEMES[th].name : m === 'shop' ? 'おみせ' : 'じゆうに きがえよう';
   $('timer').classList.toggle('free', !th);
   $('timer').classList.remove('hurry');
+  $('coinPill').hidden = m !== 'shop';
   $('doneBtn').hidden = !th;
-  for (const id of ['walkBtn', 'photoBtn', 'freeBack']) $(id).hidden = !!th;
+  for (const id of ['walkBtn', 'photoBtn']) $(id).hidden = m !== 'free';
+  $('freeBack').hidden = th != null;
+  $('buyBtn').hidden = true;
   $('foot').classList.toggle('free', !th);
-  shownPts = th ? C.themeScore(outfit, th).pts : 0;
-  buildTabs(); buildGrid(); refreshUI(false);
+  paintCoins();
+  buildTabs(); buildGrid(); refreshUI();
   sound.bgm('dress'); sound.hurry(false);
   if (th) { sound.play('go'); toast('よーい スタート！', 1.2); }
-  if (th && !save.seenHelp.dress) {
-    after(1.6, () => { if (scene === 'dress') toast('ふくを タップして きがえてね', 2.6); });
-    after(4.6, () => { if (scene === 'dress') toast('おだいに ぴったりだと ★が ふえるよ', 2.8); });
-    save.seenHelp.dress = true; persist();
+  if (th && !save.seenHelp.dress2) {
+    after(1.6, () => { if (scene === 'dress') toast('おだいに あいそうな ふくを かんがえてね', 2.8); });
+    save.seenHelp.dress2 = true; persist();
   }
+  if (m === 'shop') toast('ふくを タップすると ためしに きられるよ', 2.6);
 }
 
 function buildTabs() {
@@ -142,7 +155,7 @@ function buildTabs() {
     const b = document.createElement('button');
     b.dataset.slot = s;
     b.innerHTML = `<span class="ic">${SLOT_INFO[s].icon}</span>${SLOT_INFO[s].name}`;
-    b.onclick = () => { if (tab !== s) { tab = s; sound.play('tab'); buildGrid(); refreshUI(false); } };
+    b.onclick = () => { if (tab !== s) { tab = s; sound.play('tab'); buildGrid(); refreshUI(); } };
     nav.appendChild(b);
   }
 }
@@ -155,18 +168,17 @@ function buildGrid() {
     n.onclick = () => { if (outfit[tab]) { outfit = C.takeOff(outfit, tab); sound.play('off'); afterChange(); } };
     grid.appendChild(n); cells.push({ el: n, id: null });
   }
-  const list = ITEMS.filter(it => it.slot === tab);
-  const have = list.filter(it => save.unlocked.includes(it.id)), lock = list.filter(it => !save.unlocked.includes(it.id));
-  for (const it of [...have, ...lock]) {
+  const shop = mode === 'shop';
+  // ふだんは もっている ふくだけ。おみせでは ぜんぶ（やすい じゅん、もっている ものは うしろ）
+  let list = ITEMS.filter(it => it.slot === tab && (shop ? (it.shop !== false || owns(it.id)) : owns(it.id)));
+  if (shop) list = [...list.filter(it => !owns(it.id)).sort((a, b) => a.price - b.price), ...list.filter(it => owns(it.id))];
+  for (const it of list) {
     const b = document.createElement('button');
-    if (!save.unlocked.includes(it.id)) {
-      b.className = 'cell lock'; b.textContent = '？';
-      b.onclick = () => { sound.play('lock'); toast('ショーで もらえるよ'); };
-      grid.appendChild(b); continue;
-    }
     b.className = 'cell';
     const cv = document.createElement('canvas'); const sp = document.createElement('span'); sp.textContent = it.name;
-    b.append(cv, sp); grid.appendChild(b);
+    b.append(cv, sp);
+    if (shop && !owns(it.id)) { const em = document.createElement('em'); em.className = 'price' + (save.coins >= it.price ? '' : ' short'); em.textContent = `🪙${it.price}`; b.appendChild(em); }
+    grid.appendChild(b);
     b.onclick = () => pickItem(it.id);
     cells.push({ el: b, id: it.id, cv });
   }
@@ -193,25 +205,16 @@ function isWorn(id) {
   return !!(outfit[it.slot] && outfit[it.slot].id === id);
 }
 
+// きがえの とき、てんすうの ヒントは ださない（しんさいんの ことばで わかる ように する）
 function pickItem(id) {
   const it = ITEM[id];
   if (ended) return;
   if (isWorn(id)) { fx = { pose: 'hop', until: T + 0.45, mouth: 'open' }; sound.play('pop'); return; }
   outfit = C.wear(outfit, id, save.memo[id]);
-  const th = theme(), m = th ? C.matchOf(id, th) : 0;
+  if (mode === 'shop' && !owns(id)) trying = id;
   const { x, y, s } = girlPos();
-  if (m > 0) {
-    sound.play('match'); fx = { pose: 'hop', until: T + 0.6, mouth: 'open' };
-    burst(x, y - 170 * s, 16, 'star');
-    texts.push({ text: 'ぴったり！', x: x, y: y - 330 * s, t0: T, color: '#ff4f8b' });
-  } else if (m < 0) {
-    sound.play('clash'); fx = { pose: 'shiver', until: T + 1.0, mouth: 'o' };
-    texts.push({ text: th === 'yuki' ? 'さむ〜い' : 'あつ〜い', x: x, y: y - 330 * s, t0: T, color: '#5a8fd6' });
-  } else {
-    sound.play('wear'); fx = { pose: 'hop', until: T + 0.4, mouth: 'open' };
-    burst(x, y - 170 * s, 8, 'spark');
-  }
-  if (it.slot === 'hair') burst(x, y - 250 * s, 8, 'heart');
+  sound.play('wear'); fx = { pose: 'hop', until: T + 0.45, mouth: 'open' };
+  burst(x, y - 170 * s, 10, it.slot === 'hair' ? 'heart' : 'spark');
   afterChange();
 }
 
@@ -230,31 +233,24 @@ function pickColor(k) {
   const { x, y, s } = girlPos();
   burst(x, y - 170 * s, 6, 'spark');
   fx = { pose: 'hop', until: T + 0.3, mouth: 'open' };
-  save.outfit = outfit; persist();
-  refreshUI(false);
+  keepOutfit();
+  refreshUI();
 }
 function colorSlot() {
   if (tab === 'hair') return 'hair';
   return outfit[tab] ? tab : null;
 }
+// もっていない ふく（おみせで ためしぎ ちゅう）は ほぞん しない
+function keepOutfit() { save.outfit = C.fixOutfit(outfit, save.owned); persist(); }
 
 function afterChange() {
-  save.outfit = outfit; persist();
-  cells.forEach(c => { if (c.id) c.el.classList.toggle('on', isWorn(c.id)); else c.el.classList.toggle('on', !outfit[tab]); });
-  // おなじ ばしょの ふくの いろが かわる（ワンピース→うえ など）ので かきなおす
+  keepOutfit();
   cells.forEach(paintCell);
-  refreshUI(true);
+  refreshUI();
 }
 
-function refreshUI(animate) {
-  [...$('tabs').children].forEach(b => {
-    b.setAttribute('aria-pressed', String(b.dataset.slot === tab));
-    const th = theme(), w = outfit[b.dataset.slot];
-    const dot = th && w && C.matchOf(w.id, th) > 0;
-    let d = b.querySelector('.dot');
-    if (dot && !d) { d = document.createElement('i'); d.className = 'dot'; b.appendChild(d); }
-    if (!dot && d) d.remove();
-  });
+function refreshUI() {
+  [...$('tabs').children].forEach(b => b.setAttribute('aria-pressed', String(b.dataset.slot === tab)));
   cells.forEach(c => { if (c.id) c.el.classList.toggle('on', isWorn(c.id)); else c.el.classList.toggle('on', !outfit[tab]); });
   // いろ
   const box = $('colors'); box.innerHTML = '';
@@ -280,17 +276,27 @@ function refreshUI(animate) {
       }
     }
   }
-  // ★
-  const th = theme();
-  if (th) {
-    const pts = C.themeScore(outfit, th).pts;
-    const el = $('themeStars'); el.innerHTML = '';
-    for (let i = 0; i < C.THEME_MAX; i++) {
-      if (i < pts) { const s = document.createElement('i'); s.textContent = '★'; if (animate && i >= shownPts) s.className = 'pop'; el.appendChild(s); }
-      else el.appendChild(document.createTextNode('★'));
-    }
-    shownPts = pts;
+  // おみせ：ためしぎ ちゅうの ふくを かう ボタン
+  if (mode === 'shop') {
+    const t = trying && isWorn(trying) && !owns(trying) ? ITEM[trying] : null;
+    const bb = $('buyBtn');
+    bb.hidden = !t;
+    if (t) { const ok = save.coins >= t.price; bb.textContent = ok ? `🪙${t.price} で かう` : `🪙${t.price} たりないよ`; bb.classList.toggle('short', !ok); }
   }
+}
+
+function buyTrying() {
+  const t = trying;
+  if (!t || owns(t)) return;
+  if (!C.buy(save, t)) { sound.play('lock'); toast('コインが たりないよ　ショーで あつめよう'); return; }
+  persist(); paintCoins();
+  sound.play('gift'); flash();
+  const { x, y, s } = girlPos();
+  burst(x, y - 200 * s, 22, 'star');
+  fx = { pose: 'cheer', until: T + 1.2, mouth: 'open' };
+  toast(`${ITEM[t].name}を かったよ！`);
+  trying = null; keepOutfit();
+  buildGrid(); refreshUI();
 }
 
 function girlPos() {
@@ -307,7 +313,7 @@ function finishDress() {
   ended = true; timerOn = false;
   $('panel').style.pointerEvents = 'none';
   sound.hurry(false);
-  save.outfit = outfit; persist();
+  keepOutfit();
   startRunway(false);
 }
 
@@ -369,8 +375,7 @@ function updateRun(dt) {
   }
 }
 function drawRun() {
-  const sh = SHOWS[showIdx];
-  D.drawVenue(ctx, W, H, mode === 'show' ? sh.venue : 'star', T);
+  D.drawVenue(ctx, W, H, mode === 'show' ? venue() : 'star', T);
   D.drawRunway(ctx, W, H, T, { cheer: run.cheer, flash: run.flashes, crowd: false });
   // スポットライト
   const g0 = runwayGirl();
@@ -441,23 +446,21 @@ function drawCrowdFront() {
 // ---------- けっか はっぴょう ----------
 function startResults(poses) {
   scene = 'results'; attempt++;
-  const th = SHOWS[showIdx].theme;
+  const th = themeKey;
   const score = C.scoreShow(outfit, th, poses);
-  const rivals = C.rivalLineup(showIdx).map((r, i) => ({
-    ...r, cards: C.splitScore(r.total), outfit: { ...C.rivalOutfit(th, showIdx * 97 + i * 13 + attempt * 7), hair: r.hair, hairColor: r.hairColor },
+  const totals = C.rivalTotals(stageIdx);
+  const rivals = RIVALS.map((r, i) => ({
+    ...r, total: totals[i], outfit: { ...C.rivalOutfit(th, stageIdx * 97 + i * 13 + attempt * 7 + Math.floor(Math.random() * 1000), stageIdx >= STAGES.length - 1 ? Infinity : 160 + stageIdx * 170), hair: r.hair, hairColor: r.hairColor },
   }));
-  const rank = C.rankOf(score.total, rivals.map(r => r.total));
-  const firstCrown = rank === 1 && showIdx === SHOWS.length - 1 && !save.crowned;
-  const got = C.applyResult(save, showIdx, rank);
-  if (firstCrown) save.crowned = true;
+  const rank = C.rankOf(score.total, totals);
+  const got = C.applyResult(save, stageIdx, rank, score.total);
   C.addAlbum(save, { kind: 'show', outfit: JSON.parse(JSON.stringify(outfit)), theme: th, rank, total: score.total, skin: save.skin });
   persist();
-  res = { t: 0, score, rivals, rank, got, firstCrown, judged: 0, total: false, podium: false, ranked: false, done: false, ev: [] };
+  res = { t: 0, score, rivals, rank, got, judged: 0, total: false, podium: false, ranked: false, done: false, ev: [] };
   const ev = res.ev;
   ev.push({ at: 0.1, fn: () => sound.play('drumroll') });
   for (let i = 0; i < 3; i++) ev.push({ at: 1.8 + i * 1.4, fn: () => { res.judged = i + 1; res['jt' + i] = res.t; sound.play('card'); } });
   let at = 1.8 + 3 * 1.4;
-  if (score.set) { ev.push({ at, fn: () => { res.setShown = true; sound.play('gift'); } }); at += 1.2; }
   ev.push({ at, fn: () => { res.total = true; res.totalT = res.t; sound.play('nice'); } });
   at += 1.8;
   ev.push({ at, fn: () => { res.podium = true; res.podT = res.t; sound.play('drumroll'); } });
@@ -476,25 +479,26 @@ function skipResults() {
 }
 function finishResults() {
   res.done = true; $('skipHint').hidden = true;
-  if (res.got.length || res.firstCrown) openReward();
-  else showResButtons();
+  openReward();
 }
 function openReward() {
-  const box = $('rewardItems'); box.innerHTML = '';
-  $('rewardTitle').textContent = res.firstCrown ? 'ファッション クイーンに なったよ！' : 'あたらしい ふくが とどいたよ！';
-  res.got.forEach((id, i) => {
-    const d = document.createElement('div'); d.className = 'gift'; d.style.animationDelay = i * 0.12 + 's';
-    const cv = document.createElement('canvas'); const sp = document.createElement('span'); sp.textContent = ITEM[id].name;
-    d.append(cv, sp); box.appendChild(d);
-    requestAnimationFrame(() => { const r = cv.getBoundingClientRect(); cv.width = r.width * DPR; cv.height = r.height * DPR; D.drawThumb(cv.getContext('2d'), cv.width, cv.height, id, null, { skin: save.skin, hairColor: outfit.hairColor }); });
-  });
+  const g = res.got, box = $('rewardItems'); box.innerHTML = '';
+  $('rewardTitle').textContent = g.crown ? 'ファッション クイーンに なったよ！' : 'ごほうびの コイン！';
+  const add = (html, i) => { const d = document.createElement('div'); d.className = 'gift'; d.style.animationDelay = i * 0.15 + 's'; d.innerHTML = html; box.appendChild(d); return d; };
+  add(`<b class="coinBig">🪙 ＋${g.coins}</b><span>${res.rank}い ＋ コーデ ${res.score.total}てん</span>`, 0);
+  if (g.newStage) { const st = STAGES[stageIdx + 1]; add(`<b class="stIc">${st.icon}</b><span>${st.name}に いけるよ！</span>`, 1); }
+  if (g.crown) {
+    const d = add('<canvas></canvas><span>クイーンの かんむり</span>', 2), cv = d.querySelector('canvas');
+    requestAnimationFrame(() => { const r = cv.getBoundingClientRect(); cv.width = r.width * DPR; cv.height = r.height * DPR; D.drawThumb(cv.getContext('2d'), cv.width, cv.height, 'queen', null, { skin: save.skin, hairColor: outfit.hairColor }); });
+  }
+  $('rewardNote').textContent = save.coins >= 100 ? `いま 🪙${save.coins}　おみせで ふくが かえるかも！` : `いま 🪙${save.coins}`;
   show('resUI', 'reward');
   sound.play('gift');
 }
 function showResButtons() {
   show('resUI');
   $('resBtns').hidden = false; $('skipHint').hidden = true;
-  const hasNext = res.rank === 1 && showIdx < SHOWS.length - 1;
+  const hasNext = res.rank === 1 && stageIdx + 1 <= save.stage && stageIdx < STAGES.length - 1;
   $('resNext').hidden = !hasNext;
   $('resAgain').className = hasNext ? 'chip' : 'big';
 }
@@ -520,8 +524,7 @@ function bubble(text, x, y, size, maxW = Infinity) {
   ctx.fillStyle = '#6b4560'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, x, y + 1);
 }
 function drawResults() {
-  const sh = SHOWS[showIdx];
-  D.drawVenue(ctx, W, H, sh.venue, T);
+  D.drawVenue(ctx, W, H, venue(), T);
   D.drawRunway(ctx, W, H, T, { crowd: false });
   ctx.fillStyle = 'rgba(60,20,60,.25)'; ctx.fillRect(0, 0, W, H);
   if (!res.podium) drawJudging(); else drawPodiumView();
@@ -538,7 +541,7 @@ function drawJudging() {
   const tx = W * 0.44, tw = W * 0.54, ty = H * 0.7;
   const js = Math.min(H / 640, tw / 3 / 150);
   const vals = [sc.theme.card, sc.color.card, sc.pose];
-  const comments = [C.catComment(sc.theme, sh().theme), C.rabbitComment(sc.color), C.bearComment(sc.pose)];
+  const comments = [C.catComment(sc.theme, themeKey), C.rabbitComment(sc.color), C.bearComment(sc.pose)];
   JUDGES.forEach((j, i) => {
     const x = tx + tw * (i + 0.5) / 3;
     const card = res.judged > i ? { v: vals[i], t: res.t - res['jt' + i] } : null;
@@ -554,7 +557,6 @@ function drawJudging() {
       bubble(comments[i], x, ty + H * 0.13, H * 0.03, tw / 3 - 10);
     }
   });
-  if (res.setShown) label('セット ボーナス ＋' + SET_BONUS + '！', W * 0.22, H * 0.12, H * 0.055, '#fff6a8');
   if (res.total) {
     const u = Math.min(1, (res.t - res.totalT) * 4);
     const size = H * 0.1 * (0.6 + 0.4 * u + Math.max(0, 1 - u) * 0.3);
@@ -564,7 +566,6 @@ function drawJudging() {
     ctx.restore();
   }
 }
-const sh = () => SHOWS[showIdx];
 const PODIUM_X = { 1: 0.42, 2: 0.2, 3: 0.64, 4: 0.84 };
 function drawPodiumView() {
   const entries = [{ name: 'あなた', total: res.score.total, outfit, skin: save.skin, me: true }, ...res.rivals.map(r => ({ name: r.name, total: r.total, outfit: r.outfit, skin: r.skin }))];
@@ -662,10 +663,10 @@ function drawMap() {
   ctx.beginPath(); NODE_POS.forEach(([x, y], i) => (i ? ctx.lineTo(x * W, y * H) : ctx.moveTo(x * W, y * H))); ctx.stroke();
   ctx.setLineDash([]);
   // おんなのこ
-  const now = Math.min(save.cleared, SHOWS.length - 1);
+  const now = Math.min(save.stage, STAGES.length - 1);
   const [nx, ny] = NODE_POS[now];
   const s = H * 0.3 / 330;
-  const gx = nx * W + (now === SHOWS.length - 1 ? -H * 0.2 : H * 0.18), gy = ny * H + H * 0.17;
+  const gx = nx * W + (now === STAGES.length - 1 ? -H * 0.2 : H * 0.18), gy = ny * H + H * 0.17;
   ctx.save(); ctx.translate(gx, gy); ctx.scale(s, s);
   D.drawGirl(ctx, outfit, { pose: 'hop', t: T * 0.5, skin: save.skin, mouth: 'open', blink: T < blinkUntil });
   ctx.restore();
@@ -696,7 +697,7 @@ function frame(now) {
     if (timeLeft <= 0) {
       ended = true; timerOn = false; $('panel').style.pointerEvents = 'none';
       sound.play('whistle'); toast('じかん だよ！ ランウェイへ！', 1.6);
-      after(1.4, () => { if (scene === 'dress') { save.outfit = outfit; persist(); sound.hurry(false); startRunway(false); } });
+      after(1.4, () => { if (scene === 'dress') { keepOutfit(); sound.hurry(false); startRunway(false); } });
     }
   }
   if (scene === 'runway' && run) updateRun(dt);
@@ -707,7 +708,7 @@ function frame(now) {
   ctx.clearRect(0, 0, W, H);
   if (scene === 'title') drawTitle();
   else if (scene === 'map') drawMap();
-  else if (scene === 'intro') { D.drawVenue(ctx, W, H, SHOWS[showIdx].venue, T); D.drawRunway(ctx, W, H, T, { crowd: false }); }
+  else if (scene === 'intro') { D.drawVenue(ctx, W, H, venue(), T); D.drawRunway(ctx, W, H, T, { crowd: false }); }
   else if (scene === 'dress') drawDress();
   else if (scene === 'runway' && run) drawRun();
   else if (scene === 'results' && res) drawResults();
@@ -775,7 +776,7 @@ $('setClose').onclick = () => { sound.play('tap'); goMap(); };
 $('introBack').onclick = () => { sound.play('tap'); goMap(); };
 $('introGo').onclick = () => startDress('show');
 $('doneBtn').onclick = () => { sound.play('go'); finishDress(); };
-$('walkBtn').onclick = () => { sound.play('go'); save.outfit = outfit; persist(); startRunway(true); };
+$('walkBtn').onclick = () => { sound.play('go'); keepOutfit(); startRunway(true); };
 $('photoBtn').onclick = () => {
   flash(); sound.play('flash');
   C.addAlbum(save, { kind: 'photo', outfit: JSON.parse(JSON.stringify(outfit)), skin: save.skin }); persist();
@@ -783,23 +784,28 @@ $('photoBtn').onclick = () => {
   toast('📷 アルバムに いれたよ');
 };
 $('freeBack').onclick = () => { sound.play('tap'); goMap(); };
+$('shopBtn').onclick = () => { sound.play('tap'); startDress('shop'); };
+$('buyBtn').onclick = () => buyTrying();
 $('tapLayer').addEventListener('pointerdown', e => { e.preventDefault(); runTap(); });
 $('resUI').addEventListener('pointerdown', e => { if (e.target.closest('button')) return; skipResults(); });
 $('resMap').onclick = () => { sound.play('tap'); res = null; goMap(); };
-$('resAgain').onclick = () => { sound.play('tap'); res = null; openIntro(showIdx); };
-$('resNext').onclick = () => { sound.play('tap'); res = null; openIntro(showIdx + 1); };
+$('resAgain').onclick = () => { sound.play('tap'); res = null; openIntro(stageIdx); };
+$('resNext').onclick = () => { sound.play('tap'); res = null; openIntro(stageIdx + 1); };
 $('rewardOk').onclick = () => { sound.play('tap'); showResButtons(); };
 
-// うしろの せいぎょ：?show=2 などで ためしに ひらける（かいはつ よう）
+// かいはつ よう：?scene=dress&stage=2&theme=hoshi&all=1 などで ためしに ひらける
 const q = new URLSearchParams(location.search);
 resize();
 goTitle();
 if (q.has('scene')) {
-  const sc = q.get('scene'), i = Math.min(SHOWS.length - 1, +q.get('show') || 0);
-  if (q.has('all')) { ITEMS.forEach(it => { if (!save.unlocked.includes(it.id)) save.unlocked.push(it.id); }); save.cleared = SHOWS.length - 1; }
-  showIdx = i;
+  const sc = q.get('scene'), i = Math.min(STAGES.length - 1, +q.get('stage') || 0);
+  if (q.has('all')) { ITEMS.forEach(it => { if (!save.owned.includes(it.id)) save.owned.push(it.id); }); save.stage = STAGES.length - 1; }
+  if (q.has('coins')) save.coins = +q.get('coins');
+  stageIdx = i;
+  if (THEMES[q.get('theme')]) themeKey = q.get('theme');
   if (sc === 'map') goMap();
   if (sc === 'intro') openIntro(i);
+  if (sc === 'shop') startDress('shop');
   if (sc === 'dress') startDress(q.get('free') ? 'free' : 'show');
   if (sc === 'runway') { mode = 'show'; startRunway(false); }
   if (sc === 'results') { mode = 'show'; startResults(['perfect', 'good', 'perfect']); }

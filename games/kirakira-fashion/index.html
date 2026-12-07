@@ -8,7 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="ファッションショー">
-  <meta name="description" content="おだいに あわせて ふくを えらび、ランウェイで ポーズを きめる ファッションショーの ゲーム。">
+  <meta name="description" content="まいかい かわる おだいに あわせて ふくを くみあわせ、ランウェイで ポーズ。コインで あたらしい ふくも かえる ファッションショーの ゲーム。">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
   <link rel="manifest" href="manifest.webmanifest">
@@ -30,9 +30,10 @@
 
   <!-- マップ -->
   <section id="map" class="screen" hidden>
-    <div id="mapHead"><span class="pill">🏆 <b id="medalCount">0</b></span></div>
+    <div id="mapHead"><span class="pill">🏆 <b id="medalCount">0</b></span><span class="pill coin">🪙 <b id="mapCoins">0</b></span></div>
     <div id="nodes"></div>
     <div id="mapBar">
+      <button id="shopBtn" class="chip shop">🛍️ おみせ</button>
       <button id="freeBtn" class="chip">👗 じゆうに きがえ</button>
       <button id="albumBtn" class="chip">📖 アルバム</button>
       <button id="setBtn" class="chip icon" aria-label="せってい">⚙️</button>
@@ -45,6 +46,7 @@
       <div id="introShow" class="intro-show"></div>
       <div class="intro-lead">きょうの おだいは……</div>
       <div id="introTheme" class="intro-theme"></div>
+      <div id="introHint" class="intro-hint"></div>
       <div id="introTime" class="intro-time"></div>
       <div class="row">
         <button id="introBack" class="chip">もどる</button>
@@ -56,7 +58,8 @@
   <!-- きがえ -->
   <div id="dressUI" hidden>
     <div id="topbar">
-      <div id="themeChip" class="pill"><span id="themeIcon"></span><b id="themeName"></b><span id="themeStars" class="stars"></span></div>
+      <div id="themeChip" class="pill"><span id="themeIcon"></span><b id="themeName"></b></div>
+      <div id="coinPill" class="pill coin" hidden>🪙 <b id="coinNum">0</b></div>
       <div id="timer"><b id="timeNum">60</b></div>
     </div>
     <aside id="panel">
@@ -66,6 +69,7 @@
         <div id="colors"></div>
         <div id="footBtns">
           <button id="doneBtn" class="big done">できた！</button>
+          <button id="buyBtn" class="big buy" hidden></button>
           <button id="walkBtn" class="chip" hidden>✨ ランウェイ</button>
           <button id="photoBtn" class="chip" hidden>📷 しゃしん</button>
           <button id="freeBack" class="chip" hidden>もどる</button>
@@ -89,8 +93,9 @@
 
   <section id="reward" class="screen shade" hidden>
     <div class="panel">
-      <h2 id="rewardTitle">あたらしい ふくが とどいたよ！</h2>
+      <h2 id="rewardTitle">ごほうびの コイン！</h2>
       <div id="rewardItems"></div>
+      <p id="rewardNote"></p>
       <button id="rewardOk" class="big">やったー！</button>
     </div>
   </section>

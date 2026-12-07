@@ -100,10 +100,6 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action
   border-radius: 2.6vh; padding: .2em .7em .25em; line-height: 1.25;
 }
 #themeIcon { font-size: 1.5em; grid-row: span 2; }
-.stars { color: #e4d0de; letter-spacing: -.05em; font-size: .9em; }
-.stars i { font-style: normal; color: #ffc21a; text-shadow: 0 0 6px #fff6a8; }
-.stars i.pop { display: inline-block; animation: starpop .5s ease-out; }
-@keyframes starpop { 40% { transform: scale(1.8) rotate(20deg); } }
 #timer {
   order: -1;
   --p: 1; --c: #6fd08c;
@@ -162,7 +158,7 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action
 #skipHint { position: absolute; bottom: var(--safe-b); left: 50%; transform: translateX(-50%); font-weight: 900; font-size: max(12px, 2.8vh); color: #fff; text-shadow: 0 1px 4px #0006; opacity: .8; }
 
 #rewardItems { display: flex; flex-wrap: wrap; gap: 2vh; justify-content: center; max-width: 80vw; }
-.gift { width: 20vh; display: flex; flex-direction: column; align-items: center; background: #fff7fb; border-radius: 3vh; padding: 1vh; box-shadow: 0 3px 0 #f6d6e4; animation: pop .4s both; }
+.gift { min-width: 20vh; padding-inline: 2vh !important; display: flex; flex-direction: column; align-items: center; background: #fff7fb; border-radius: 3vh; padding: 1vh; box-shadow: 0 3px 0 #f6d6e4; animation: pop .4s both; }
 .gift canvas { width: 16vh; height: 16vh; }
 .gift span { font-weight: 900; font-size: max(11px, 2.6vh); white-space: nowrap; }
 
@@ -193,3 +189,16 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action
   #grid { grid-template-columns: repeat(auto-fill, minmax(18vh, 1fr)); }
   .node { width: 19vh; height: 19vh; }
 }
+
+/* v2：コイン・おみせ */
+#mapHead { display: flex; gap: 1.4vh; }
+.pill.coin b { color: #d48a00; }
+.chip.shop { background: #fff3c4; box-shadow: 0 4px 0 #f0c94f; }
+.intro-hint { margin-top: 1vh; font-weight: 900; font-size: max(14px, 3.4vh); color: #8a5a7a; background: #fff7fb; border-radius: 2vh; padding: .8vh 2vh; animation: pop .5s .9s both; }
+.cell .price { position: absolute; top: .4vh; left: .4vh; font-style: normal; font-weight: 900; font-size: max(9px, 1.9vh); background: #fff3c4; color: #b07000; border-radius: 1.4vh; padding: .1vh .8vh; box-shadow: 0 2px 0 #f0c94f; }
+.cell .price.short { background: #f1ecf0; color: #b8a6b4; box-shadow: none; }
+#buyBtn.buy { background: linear-gradient(#ffd34f, #ffb21a); box-shadow: 0 5px 0 #d98e00; color: #fff; font-size: max(14px, 3.2vh); padding: 1vh 2.4vh; white-space: nowrap; }
+#buyBtn.buy.short { background: #e6dce3; box-shadow: 0 5px 0 #cbbcc6; color: #9a8996; }
+.coinBig { font-size: max(24px, 7vh); color: #d48a00; padding: 2vh 1vh 1vh; }
+.stIc { font-size: max(24px, 8vh); padding: 1.6vh 0 .6vh; }
+#rewardNote { margin: 0; font-weight: 900; color: #8a5a7a; font-size: max(12px, 2.8vh); }
