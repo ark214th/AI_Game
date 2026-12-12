@@ -46,6 +46,7 @@ let camera;
 let renderer;
 let clock;
 let audio;
+let audioAsleep = false;
 let raceState = 'intro';
 let countdownLeft = 0;
 let countdownShown = 0;
@@ -737,7 +738,14 @@ function bindControls() {
   });
   addEventListener('contextmenu', (event) => event.preventDefault());
   addEventListener('resize', onResize);
-  document.addEventListener('visibilitychange', () => { resetSteering(); clock?.getDelta(); });
+  document.addEventListener('visibilitychange', () => {
+    resetSteering(); clock?.getDelta();
+    if (document.hidden) sleepAudio(); else wakeAudio();
+  });
+  addEventListener('pagehide', sleepAudio);
+  addEventListener('pageshow', () => { if (!document.hidden) wakeAudio(); });
+  // iOS は戻ったときの自動再開を断ることがあるので、次にさわったときにも再開する
+  addEventListener('pointerdown', () => { if (audio?.context && !audioAsleep && audio.context.state !== 'running') audio.context.resume().catch(() => {}); }, { capture: true });
 
   ui.start.addEventListener('click', startRace);
   ui.retry.addEventListener('click', () => location.reload());
@@ -805,8 +813,9 @@ function showMessage(sub, main, duration = 1.15) {
 }
 
 function ensureAudio() {
+  if (audioAsleep) return;
   if (audio) {
-    audio.context.resume();
+    audio.context?.resume();
     return;
   }
   const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -823,13 +832,40 @@ function ensureAudio() {
   filter.type = 'lowpass';
   filter.frequency.value = 310;
   engineGain.gain.value = 0.018;
-  engine.connect(filter).connect(engineGain).connect(context.destination);
+  const out = context.createGain();
+  out.connect(context.destination);
+  engine.connect(filter).connect(engineGain).connect(out);
   engine.start();
-  audio = { context, engine, engineGain, filter, muted: false };
+  audio = { context, engine, engineGain, filter, out, muted: false };
+}
+
+// 一覧や別のページへ移る・画面が裏に回るときは、エンジン音と予約済みの効果音を止めて AudioContext を休ませる。
+// 出口（out）を作り直して古い音を切り離すので、戻ったときに昔の音がまとめて鳴らない。何回呼んでも安全。
+function sleepAudio() {
+  if (audioAsleep) return;
+  audioAsleep = true;
+  if (!audio?.context) return;
+  const { context } = audio;
+  audio.engineGain.gain.cancelScheduledValues(context.currentTime);
+  audio.engineGain.gain.setValueAtTime(0, context.currentTime);
+  audio.engineGain.disconnect();
+  audio.out.disconnect();
+  audio.out = context.createGain();
+  audio.out.connect(context.destination);
+  audio.engineGain.connect(audio.out);
+  if (context.state !== 'closed') context.suspend().catch(() => {});
+}
+
+function wakeAudio() {
+  if (!audioAsleep) return;
+  audioAsleep = false;
+  if (!audio?.context) return;
+  audio.engineGain.gain.setValueAtTime(audio.muted ? 0 : 0.018, audio.context.currentTime);
+  if (audio.context.state !== 'running') audio.context.resume().catch(() => {});
 }
 
 function playTone(frequency, duration, type = 'sine', volume = 0.04, endFrequency = frequency) {
-  if (!audio?.context || audio.muted) return;
+  if (!audio?.context || audio.muted || audioAsleep) return;
   const now = audio.context.currentTime;
   const oscillator = audio.context.createOscillator();
   const gain = audio.context.createGain();
@@ -838,7 +874,7 @@ function playTone(frequency, duration, type = 'sine', volume = 0.04, endFrequenc
   oscillator.frequency.exponentialRampToValueAtTime(Math.max(30, endFrequency), now + duration);
   gain.gain.setValueAtTime(volume, now);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-  oscillator.connect(gain).connect(audio.context.destination);
+  oscillator.connect(gain).connect(audio.out);
   oscillator.start(now);
   oscillator.stop(now + duration + 0.02);
 }

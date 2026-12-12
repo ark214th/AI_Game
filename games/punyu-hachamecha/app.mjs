@@ -18,6 +18,13 @@ const store = {
 let state = store.load() || C.newSave();
 const view = new View($('world'));
 const sound = new Sound(state.sound);
+
+// ほかの ページへ うつる／がめんが うらに まわる ときは おとを ぜんぶ とめる。もどったら 1かい だけ さいかい する
+const leaveSound = () => sound.sleep();
+const backSound = () => { if (!document.hidden) sound.wake(); };
+document.addEventListener('visibilitychange', () => (document.hidden ? leaveSound() : backSound()));
+window.addEventListener('pagehide', leaveSound);
+window.addEventListener('pageshow', backSound);
 let playing = false, uiOpen = false, saveTimer = 0;
 let look = null;          // カメラが よそを みている あいだ（もやが はれる えんしゅつ）
 let jk = null;            // じゃんけんの みため { crab, punyu, tell, result }

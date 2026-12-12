@@ -19,6 +19,13 @@ const noSave = new URLSearchParams(location.search).has('all');
 const persist = () => { if (noSave) return; try { localStorage.setItem(STORE, JSON.stringify(save)); } catch { /* ほぞん できなくても あそべる */ } };
 
 const sound = new Sound(save.sound);
+
+// ほかの ページへ うつる／がめんが うらに まわる ときは おとを ぜんぶ とめる。もどったら 1かい だけ さいかい する
+const leaveSound = () => sound.sleep();
+const backSound = () => { if (!document.hidden) sound.wake(); };
+document.addEventListener('visibilitychange', () => (document.hidden ? leaveSound() : backSound()));
+window.addEventListener('pagehide', leaveSound);
+window.addEventListener('pageshow', backSound);
 const canvas = $('world'), ctx = canvas.getContext('2d');
 let W = 1024, H = 768, DPR = 1;
 

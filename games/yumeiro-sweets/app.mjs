@@ -837,6 +837,13 @@ $('nameOk').onclick = () => { if (!draft) return; sound.play('done'); closeName(
 $('nameLater').onclick = () => { sound.play('tap'); closeName(save.name || ''); };
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
+
+// ほかの ページへ うつる／がめんが うらに まわる ときは おとを ぜんぶ とめる。もどったら 1かい だけ さいかい する
+const leaveSound = () => sound.sleep();
+const backSound = () => { if (!document.hidden) sound.wake(); };
+document.addEventListener('visibilitychange', () => (document.hidden ? leaveSound() : backSound()));
+window.addEventListener('pagehide', leaveSound);
+window.addEventListener('pageshow', backSound);
 document.addEventListener('gesturestart', e => e.preventDefault());
 
 resize();

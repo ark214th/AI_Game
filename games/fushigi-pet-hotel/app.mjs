@@ -13,6 +13,13 @@ try { save = C.normalize(JSON.parse(localStorage.getItem(STORE) || 'null')); } c
 const persist = () => { try { localStorage.setItem(STORE, JSON.stringify(save)); } catch { /* ほぞん できなくても あそべる */ } };
 
 const sound = new Sound(save.sound);
+
+// ほかの ページへ うつる／がめんが うらに まわる ときは おとを ぜんぶ とめる。もどったら 1かい だけ さいかい する
+const leaveSound = () => sound.sleep();
+const backSound = () => { if (!document.hidden) sound.wake(); };
+document.addEventListener('visibilitychange', () => (document.hidden ? leaveSound() : backSound()));
+window.addEventListener('pagehide', leaveSound);
+window.addEventListener('pageshow', backSound);
 const canvas = $('world'), ctx = canvas.getContext('2d');
 
 // キャンバスは たて 900 の ざひょうで かく（よこは がめんに あわせて のびる）

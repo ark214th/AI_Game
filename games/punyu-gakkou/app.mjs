@@ -563,6 +563,13 @@ canvasEl.addEventListener('pointerup', up);
 canvasEl.addEventListener('pointercancel', up);
 document.addEventListener('visibilitychange', () => { if (document.hidden) G.persist(); });
 
+// ほかの ページへ うつる／がめんが うらに まわる ときは おとを ぜんぶ とめる。もどったら 1かい だけ さいかい する
+const leaveSound = () => G.sound.sleep();
+const backSound = () => { if (!document.hidden) G.sound.wake(); };
+document.addEventListener('visibilitychange', () => (document.hidden ? leaveSound() : backSound()));
+window.addEventListener('pagehide', leaveSound);
+window.addEventListener('pageshow', backSound);
+
 // テスト よう：?debug&scene=dance など
 const q = new URLSearchParams(location.search);
 if (DEBUG && q.get('scene')) {
