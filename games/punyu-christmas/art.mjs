@@ -53,15 +53,30 @@ export function bow(x,y,k,col=red){at(x,y,k,0,()=>{
  path('M0 0Q-39 -36 -33 -2Q-32 20 0 2Q32 20 33 -2Q38 -35 0 0',col,'#60224142',3);
  dot(0,0,9,col,'#61284144',2);dot(-3,-3,3,'#ffffffaa');line(-25,-10,-19,-8,'#ffffff88',4);line(20,-8,26,-10,'#ffffff88',4)
 })}
-export function parcel(x,y,k,co=red,rib=gold,style=0){
+export function parcel(x,y,k,co=red,rib=gold,style=0,pose={}){
  at(x,y,k,0,()=>{
  box(-47,-29,94,74,7,co,'#7e394546',3);
  for(let j=0;j<3;j++)for(let i=-1;i<=1;i++){
  let a=i*30,b=j*17-6;
  if(!style)dot(a,b,4,'#fff6d1b0');else if(style===1)spark(a,b,7,'#fff7cebb');else heart(a,b+3,12,'#fff2dcbb')
  }
- box(-47,-25,94,13,2,'#79254644');box(-52,-40,104,23,6,co,'#76284660',2);
- line(-46,-36,46,-36,'#ffffff63',4);box(-10,-40,20,85,2,rib);bow(0,-44,1,rib);
+ const {lid=0,unwind=0,pull=0}=pose;
+ box(-47,-25,94,13,2,'#79254644');
+ if(unwind<1)box(-10,-23+68*unwind,20,68*(1-unwind),2,rib);
+ if(lid>0)oval(0,-23,45,6,'#924159');
+ at(-84*lid,-29-124*lid+47*lid*lid,1,-1.7*lid,()=>{
+  box(-52,-11,104,23,6,co,'#76284660',2);
+  line(-46,-7,46,-7,'#ffffff63',4);
+  if(unwind<1)box(-10,-11,20*(1-unwind),23,2,rib);
+  if(pull||unwind){
+   const dy=-16-pull*38-unwind*64;
+   for(let d of [-1,1]){
+    c.beginPath();c.moveTo(0,dy);c.quadraticCurveTo(d*(41+60*unwind),dy-13,d*(17+94*unwind),dy+18+34*unwind);paint(null,rib,7)
+   }
+  }
+  bow(0,-15-pull*38-unwind*64,1+.2*pull,rib)
+ });
+
  })}
 function hat(x,y,k,a=0,col=red){
  at(x,y,k,a,()=>{

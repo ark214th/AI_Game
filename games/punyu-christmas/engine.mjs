@@ -1,8 +1,15 @@
+import {around,paintTurn,turn,turning,ripple} from './effects.mjs';
+import {unit,out,jump,spring,smooth} from './motion.mjs';
 import {atEdge,protectEdges,soundBus} from './lifecycle.mjs';
 import {fit,W,H,c,canvas,box,oval,txt,ink,red,mint,gold,ivory,S,C,time,t,spark,dot,line,heart,colors,path} from './art.mjs';
 const key='punyu-christmas-v1';
 export const fresh=()=>({scene:'intro',i:0,wear:0,orders:[],gifts:[],sent:[],seen:[],scores:[],sound:true,invite:[],tree:[],cake:[],globe:[],decor:{},bonus:[],stars:0});
 export let save=fresh(), mode='title', v={},dt=0, age=0, modal='',registered={},started=false;
+let press=null,tap=null,modalAt=0,uiTime=0,wasDrawing=false,pendingTurn=null;
+export const tapped=(x,y,r=38)=>tap&&Math.hypot(tap.x-x,tap.y-y)<r?jump((t-tap.time)/.32):0;
+export function chime(notes,spacing=.09,amp=.04){
+ notes.forEach((m,i)=>tone(m,.43,amp,i*spacing))
+}
 let hits=[],pointer=null,fx=[],warning=false,message='',until=0,dirty=true;
 try{let raw=localStorage.getItem(key);if(raw){Object.assign(save,JSON.parse(raw));started=true}}catch{warning=true}
 export function persist(){
@@ -10,24 +17,35 @@ export function persist(){
  try{localStorage.setItem(key,JSON.stringify(save));warning=false}catch{warning=true}
 }
 export function go(name,i=save.i){
- mode=name;v={};age=0;modal='';drag=null;hits=[];dirty=true;
+ const origin=mode==='title'?[600,433]:mode==='town'||mode==='morning'||mode==='workshop'?[v.x??600,(v.y??477)-64]:[600,408];
+ if(wasDrawing)pendingTurn=[mode,name,...origin];else turn(mode,name,...origin);
+ const from=mode;
+ fx=[];until=0;tap=null;press=null;
+ mode=name;v={from};age=0;modal='';drag=null;hits=[];dirty=true;
  if(name!=='title'){started=true;save.scene=name;save.i=i;persist()}
 }
 export function resume(){go(save.scene)}
-export function pause(name='pause'){modal=name;drag=null;hits=[];dirty=true}
+export function pause(name='pause'){modal=name;modalAt=uiTime;press=null;drag=null;hits=[];dirty=true}
 export function restart(){const sound=save.sound;save=fresh();save.sound=sound;go('intro')}
-export function tip(s,n=1.7){message=s;until=t+n}
+export function tip(s,n=1.7){message=s;until=t+n;tip.start=t}
 export function hit(x,y,w,h,fn){hits.push({x,y,w,h,fn})}
 export function region(x,y,r,fn){hit(x-r,y-r,2*r,2*r,fn)}
 export function panel(x,y,w,h,f=ivory,r=28){
  box(x,y+8,w,h,r,'#35214940');box(x,y,w,h,r,f,'white',5)
 }
 export function button(a,x,y,w,fn,co=red,h=71,n=29){
+ const id=a+Math.round(x);
+ const down=press?.id===id&&press.inside;
+ const tapAge=t-(tap?.time??-5);
+ const bounce=tap?.id===id?jump(tapAge/.23):0;
+ const k=down?.938:1+.038*bounce;
+ c.save();c.translate(x,y+(down?5:-2*bounce));c.scale(k,k);c.translate(-x,-y);
  box(x-w/2,y-h/2+7,w,h,h*.46,'#57314a74');
  box(x-w/2,y-h/2,w,h,h*.46,co,'#fff9ea',5);
  box(x-w/2+9,y-h/2+6,w-18,h*.41,h*.24,'#ffffff1b');
  txt(a,x,y-1,n,co===gold||co===ivory?ink:'white',1.1,co===gold||co===ivory?ink:'white',w-22);
- hit(x-w/2,y-h/2-3,w,h+9,fn)
+ c.restore();
+ hits.push({x:x-w/2,y:y-h/2-3,w,h:h+9,fn,id})
 }
 export function header(s,tag=''){
  const w=Math.min(805,Math.max(394,s.length*32+88));
@@ -61,7 +79,7 @@ export function tone(m,d=.36,a=.06,delay=0){
 }
 function music(){
  const audio=bus.active;
- if(blocked()||!audio||!save.sound||modal||audio.currentTime<next)return;
+ if(blocked()||!audio||!save.sound||modal||audio.currentTime<next||mode==='dance'&&v.play)return;
  let night=['stealth','globe','end'].includes(mode);
  let pulse=night?.39:mode==='dance'?.18:.255;
  next=audio.currentTime+pulse;
@@ -82,21 +100,44 @@ document.body.addEventListener('touchstart',event=>protectEdges(event,window.inn
 canvas.ondragstart=()=>false;
 canvas.onpointerdown=e=>{
  e.preventDefault();
- if(blocked()||pointer!==null||dirty||e.isPrimary===false||e.button!==0)return;
+ if(blocked()||(turning()&&!modal)||pointer!==null||dirty||e.isPrimary===false||e.button!==0)return;
  if(e.pointerType==='touch'&&atEdge(e.clientX,window.innerWidth))return;
  pointer=e.pointerId;canvas.setPointerCapture(pointer);
  if(save.sound)bus.start();
  const [x,y]=pos(e);
  for(let j=hits.length-1;j>=0;j--){const o=hits[j];if(x>=o.x&&y>=o.y&&x<=o.x+o.w&&y<=o.y+o.h){
- o.fn(x,y);if(!drag)tone(74,.13,.025);break}}
+ tap={x,y,time:t,id:o.id};
+ if(o.id){press={...o,inside:true};tone(65,.11,.024)}
+ else {o.fn(x,y);if(!drag)tone(74,.13,.017)}
+ break}}
 };
-canvas.onpointermove=e=>{if(pointer===e.pointerId&&drag)drag.move?.(...pos(e))};
-function release(e){if(pointer!==e.pointerId)return;pointer=null;let d=drag;drag=null;d?.up?.(...pos(e));persist()}
+function inside(o,x,y){
+ return x>=o.x-12&&x<=o.x+o.w+12&&y>=o.y-12&&y<=o.y+o.h+12
+}
+canvas.onpointermove=e=>{
+ if(pointer!==e.pointerId)return;
+ const [x,y]=pos(e);
+ if(press)press.inside=inside(press,x,y);
+ else drag?.move?.(x,y)
+};
+function release(e){
+ if(pointer!==e.pointerId)return;
+ pointer=null;
+ const d=drag,o=press,[x,y]=pos(e);
+ press=null;drag=null;
+ if(o&&inside(o,x,y)&&!blocked()){
+  tap={x,y,time:t,id:o.id};
+  tone(79,.21,.03);
+  o.fn(x,y)
+ }else if(d)d.up?.(x,y);
+ persist()
+}
 function cancelPointer(e){
  if(e && pointer!==e.pointerId)return;
  const id=pointer;
- pointer=null;drag=null;
+ pointer=null;drag=null;press=null;
  if(mode==='craft')v.dist=0;
+ v.float=null;v.floating=null;v.pull=0;v.tilt=0;
  if(id!==null&&canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
  if(id!==null)persist()
 }
@@ -151,7 +192,11 @@ function menu(){
  for(let i=-1;i<=1;i++)line(x-14,y+i*10,x+14,y+i*10,ink,5);
  region(x,y,43,()=>pause());soundButton();
  if(!modal)return;
- hits=[];box(0,0,W,H,0,'#151b46a6');panel(270,190,660,modal==='reset'?445:480);
+ const q=spring((uiTime-modalAt)/.29);
+ c.save();c.globalAlpha=unit(q);
+ hits=[];box(0,0,W,H,0,'#151b46a6');
+ c.translate(0,(1-q)*75);
+ panel(270,190,660,modal==='reset'?445:480);
  if(modal==='reset'){
  txt('はじめから あそぶ？',600,273,38);txt('いまの おはなしと さくひんは きえるよ',600,354,26);
  button('やめる',449,505,220,()=>pause(),mint);button('けして はじめる',734,505,284,restart)
@@ -163,17 +208,27 @@ function menu(){
  button('ゲームいちらんへ',600,606,337,returnToLibrary,'#455781',62,26);
  button(save.clear?'あそびばへ':'はじめから',750,509,253,()=>save.clear?go('hub'):pause('reset'),save.clear?mint:'#986784');
  }
+ c.restore()
 }
 let last=0;
 function render(now){
  if(blocked()){last=0;requestAnimationFrame(render);return}
  dt=last?Math.min(.05,(now-last)/1000):0;last=now;
+ uiTime+=dt;
  if(modal)dt=0;time(t+dt);age+=dt;music();hits=[];dirty=false;
- c.save();registered[mode]();c.restore();
+
+ wasDrawing=true;c.save();registered[mode]();c.restore();wasDrawing=false;
+ if(pendingTurn){turn(...pendingTurn);pendingTurn=null;hits=[];return requestAnimationFrame(render)}
+
  for(let f of fx){f.x+=f.dx*dt;f.y+=f.dy*dt;f.dy+=530*dt;f.k-=dt;
  if(f.k>0){if(f.h)heart(f.x,f.y,f.k*36,red);else spark(f.x,f.y,f.k*18,f.f,'white',f.k*4)}}
  fx=fx.filter(f=>f.k>0);
- if(t<until)hint(message,157,Math.min(850,message.length*29+94));
+ if(t<until){
+  c.save();c.globalAlpha=smooth((until-t)/.21);
+  around(600,157,.82+.18*spring((t-tip.start)/.21),0,()=>hint(message,157,Math.min(850,message.length*29+94)));c.restore()
+ }
+ if(tap&&t-tap.time<.3&&!modal)ripple(tap.x,tap.y,(t-tap.time)/.3);
+ paintTurn();
  if(mode!=='title')menu();
  if(warning&&!modal)txt('ほぞん できません',1022,790,21,red,4);
  requestAnimationFrame(render)

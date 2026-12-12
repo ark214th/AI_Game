@@ -1,3 +1,6 @@
+import {jump,unit,spring,smooth,mix,out,arc,opening,pullDistance} from './motion.mjs';
+import {around,fade,gleam,twirl,confetti,praise,trailStar} from './effects.mjs';
+import {chime,tapped,drag} from './engine.mjs';
 import './night.mjs';
 import {c,t,pi,S,C,box,dot,line,spark,oval,path,gradient,glow,txt,at,backdrop,ink,red,mint,gold,ivory,colors,heart,pine,house,room,santa,deer,sleigh,parcel,pun,friend,sky,snow,village,garland,bow} from './art.mjs';
 import {save as D,registered as screens,go,resume,pause,persist,started,mode,v,age,dt,hit,region,button,header,hint,panel,pop,tip,tone,run,stroke,soundButton,dots} from './engine.mjs';
@@ -19,36 +22,74 @@ screens.title=()=>{
  });
  snow(91,true);
  for(let j=0;j<42;j++){let q=(t*.5+j/42)%1;spark(328-q*360,485+q*123+24*S(j*22),11*(1-q),j%3?gold:ivory,null,q,4)}
- sleigh(668,482+10*S(t*2.3),1.13,D.wear,true);
+ const entry=out(age/.97),kick=jump((age-(v.cheer??-4))/.62);
+ at(668-(1-entry)*870,482+10*S(t*2.3)-43*kick+85*(1-entry),1.13,-.12*kick+.035*S(t*2),()=>sleigh(0,0,1,D.wear,true));
  const y=691+4*S(t*2);
  button(started?'つづきから':'はじめる',600,y,408,resume,red,99,43);
  for(let d of [-1,1])spark(600+d*158,y,15,gold);
  soundButton();
  if(started)txt(D.clear?'クリスマスの あそびば':'おはなしの つづきが あるよ',600,780,23,ink,6,'white');
- hit(250,291,732,311,(x,y)=>pop(x,y,20,true))
+ hit(250,291,732,311,(x,y)=>{v.cheer=age;pop(x,y,20,true)})
 };
-import {kids,make,begin,card,gift,wrap,names,stamp,marks,tools,palette} from './gifts.mjs';
+import {place,kids,make,begin,card,gift,wrap,names,stamp,marks,tools,palette} from './gifts.mjs';
 const me=(x,y,r,m='normal',s=.025*S(t*3))=>pun(x,y,r,m,s,D.wear);
 const all=(a)=>a.slice(0,6).filter(z=>z!=null).length;
 const home=()=>go('hub');
 function tell(lines,end,label='つぎへ'){
  v.page??=0;
  const [name,a,b]=lines[v.page];
+ const elapsed=age-(v.spoke??0),enter=spring(elapsed/.34);
+ c.save();
+ c.translate(0,(1-spring(age/.54))*95+(v.page===1&&v.setDown!=null?(1-spring((age-v.setDown)/.44))*272:0));
+
+
  panel(91,557,1018,211,'#fff8e8',36);
- box(135,522,286,68,33,mint,'white',5);txt(name,278,554,30,'white');
+ c.save();c.setLineDash([7,10]);box(105,571,990,182,26,null,'#e6ac87',2);c.restore();
+ around(278,554,.87+.13*enter,0,()=>{
+  box(135,522,286,68,33,name==='ぷにゅ'?'#df4461':mint,'white',5);
+  txt(name,278,554,30,'white');spark(164,554,12,gold)
+ });
+ c.save();c.globalAlpha=out(elapsed/.17);c.translate(0,15*(1-enter));
  txt(a,600,630,32,ink,0,null,910);
  if(b)txt(b,600,686,30,ink,0,null,905);
- const next=()=>{if(v.page<lines.length-1){v.page++;tone(77)}else end()};
+ c.restore();c.restore();
+ const openingPage=!v.page&&(mode==='visit'||mode==='end');
+ const next=()=>{
+  if(elapsed<.13)return;
+  if(openingPage){untie();return}
+  if(v.page<lines.length-1){
+   v.page++;v.spoke=age;
+   if(mode==='intro'&&v.page===1){pop(711,368,25);chime([53,65,72],.065)}
+   else if(mode==='intro'&&v.page===3)chime([72,76,79,84,88]);
+   else chime(v.page%2?[74,79]:[77,81],.065,.024)
+  }else end()
+ };
  hit(0,0,1200,820,next);
- button(v.page===lines.length-1?label:'つぎへ  ▶',934,757,296,next,red,68,26);
+ button(v.page===lines.length-1?label:(openingPage?'あけてみる！':mode==='intro'&&!v.page?'ひっぱる！':'つぎへ  ▶'),934,757,296,next,red,68,26);
  dots(v.page+1,lines.length,315,732)
 }
 screens.intro=()=>{
  backdrop('intro',()=>village(true));snow();
  let p=v.page||0;
- deer(945,413,.86);santa(728,p?510:594,1.13,!!p);
- if(!p)oval(731,536,185,73,'#fcfcff');
- pun(407,496,97,p>=3?'happy':'normal',.035*S(5*t),p>=3?0:-1);
+ const q=age-(v.spoke??0);
+ const leap=p===1?jump(q/.63):0;
+ deer(964,414+6*S(t*4)-18*leap,.86);
+
+ around(728,468,1-.05*leap,!p?.07*S(t*6):.08*leap,()=>{
+  santa(728,p===1?594-84*out(q/.5)-111*leap:p?510:594+9*S(t*6),1.13,!!p)
+ });
+ if(p===1)fade(1-unit(q/.62),()=>{
+  for(let i=0;i<31;i++)dot(719+(141+290*q)*S(i*3.84),494-q*(201+300*S(i*11)**2)+715*q*q,8+i%8,'white')
+ });
+ if(!p){
+  oval(731,536,185,73,'#fcfcff');
+  txt('！',756,247+10*S(t*5),54,red,7);
+ }
+ const hop=jump(q/.53);
+ if(p===3)gleam(407,371,232,1-smooth((q-.3)/.65));
+ at(407,496-(p===2||p===3?57*hop:0),1,p===3?2*pi*smooth(q/.51):-.04*S(t*3),()=>{
+  pun(0,0,97,p===3||p===1?'happy':'normal',.035*S(5*t)+.075*hop,p===3&&q>.24?0:-1)
+ });
  if(p===3){for(let i=0;i<10;i++)spark(400+134*C(i*2.51+t),391+127*S(i*2.51+t),14,gold,'#eb9143')}
  header('クリスマスイブの あさ');
  tell([
@@ -60,13 +101,21 @@ screens.intro=()=>{
 };
 const houses=[[206,318],[583,303],[968,316],[164,648],[599,667],[1025,648]];
 function walk(x,y,fn){
- v.dest={x,y,fn};tone(75)
+ v.dest={x,y,fn,start:age};tone(75)
 }
 function walker(){
  v.x??=600;v.y??=468;
+ v.steps??=[];
+ if(v.dest&&(age-(v.track??-1))>.12){
+  v.steps.push([v.x,v.y,age]);v.track=age;
+ }
+ v.steps=v.steps.filter(([x,y,b])=>age-b<.58);
+ v.steps.forEach(([x,y,b])=>fade(1-smooth((age-b)/.58),()=>{
+  for(let d of [-1,1])oval(x+10*d,y+4*d,6,10,'#79abc966',null,0,d*.17)
+ }));
  if(v.dest){
  const {x,y,fn}=v.dest,dx=x-v.x,dy=y-v.y,d=Math.hypot(dx,dy);
- if(d<=dt*725+1){v.x=x;v.y=y;v.dest=null;fn?.()}
+ if(d<=dt*725+1){v.x=x;v.y=y;v.dest=null;if(fn){fn();return}}
  else{v.x+=dx/d*dt*725;v.y+=dy/d*dt*725}
  }
  me(v.x,v.y-(v.dest?14*Math.abs(S(t*16)):0),47,'normal',v.dest?.1*S(t*19):.02*S(t*4))
@@ -84,7 +133,12 @@ function town(){
  hit(0,96,1200,725,(x,y)=>walk(x,Math.max(190,y)));
  houses.forEach(([x,y],i)=>{
  const done=arr[i]!=null;
- friend(kids[i][0],x+66,y+16,48,done?'happy':'normal',.03*S(i+t*3));
+ const picked=v.dest?.x===x-47;
+ const homecoming=done&&i===D.i&&['ask','visit','packed'].includes(v.from);
+ const hop=picked?jump((age-v.dest.start)/.46):homecoming?jump((age-.28)/.52):0;
+ if(picked)twirl(x,y-65,125,unit((age-v.dest.start)/.7));
+ if(homecoming)twirl(x+86,y-116,64,unit((age-.32)/.56));
+ friend(kids[i][0],x+66,y+16-43*hop,48,picked||done?'happy':'normal',.03*S(i+t*3)-.08*hop);
  if(!done){let b=y-144+6*S(t*4+i);dot(x+95,b,29,gold,'white',4);txt(morning?'♥':work?'＋':'！',x+95,b-2,30,red)}
  else {dot(x+86,y-121,25,mint,'white',4);txt('✓',x+86,y-121,31,'white')}
  if(D.gifts[i]&&work)wrap(D.gifts[i],x-70,y,.54);
@@ -113,16 +167,27 @@ screens.book=()=>{
 };
 function choice(i){
  const [id,name,a,b,,,j]=kids[i];v.a??=D.orders[i]??-1;
+ const since=age-(v.pick??-4),q=jump(since/.49),inTime=age-(v.openChoice??0);
+ fade(.25*out(inTime/.23),()=>box(0,0,1200,820,0,'#552441'));
  header(name+' に なにを おくろう？');
  panel(77,115,1046,172);
- friend(id,191,257,61);txt(a,684,172,29,ink,0,null,770);txt(b,684,225,28,ink,0,null,770);
+ friend(id,191,257-24*q,61,q>.04?'happy':'normal',-.08*q);
+ if(q)heart(265,169-26*q,35*q);txt(a,684,172,29,ink,0,null,770);txt(b,684,225,28,ink,0,null,770);
  for(let option=0;option<2;option++){
  let x=359+option*480,on=v.a===option;
- panel(x-211,318,422,320,on?'#fff1a4':ivory);
+ const enter=spring((inTime-.075*option)/.48);
+ c.save();c.translate(0,108*(1-enter));c.globalAlpha=unit(enter);
+ const selected=on?jump(since/.4):0;
+ around(x,478,1+.045*selected,0,()=>{
+ panel(x-211,318,422,320,on?'#fff1c8':ivory);
  if(on)box(x-211,318,422,320,28,null,mint,7);
- gift(make(j,option),x,458,.78,true);
+ if(on){
+  gleam(x,459,178,.8);dot(x+181,344,30,mint,'white',5);txt('✓',x+181,342,32,ivory)
+ }
+ at(x,458-(on?16*selected+5*S(t*3):0),.78+.14*selected,on?.05*S(t*3.5):0,()=>gift(make(j,option),0,0,1,true));
  txt(names[j][option],x,594,29);
- hit(x-211,318,422,320,()=>{v.a=option;pop(x,440,10)})
+ });c.restore();
+ hit(x-211,318,422,320,()=>{v.a=option;v.pick=age;pop(x,440,10);chime(option?[74,81,86]:[72,76,84],.078)})
  }
  if(v.a>=0)button('これに する！',792,739,357,()=>{
  D.orders[i]=v.a;
@@ -136,10 +201,12 @@ screens.ask=()=>{
  const i=D.i,[id,name,a,b,,,j]=kids[i];
  backdrop('ask'+i,()=>room(i));
  if(v.page>=2)return choice(i);
- me(342,493,91);
- friend(id,821,475,103,'normal',.045*S(t*3));
- for(let n=0;n<5;n++)stamp(590+173*C(n*1.27),269+111*S(n*1.27),[4,4,4,5,2,0][j],j===3?colors[n]:j===4?'#ad7970':j===5?gold:'#86b6e4',1.25);
- tell([[name,a,b],['ぷにゅ',['かぜが ふいても ぽかぽかに したいな。','ゆきを さわっても つめたくない もの…','とけない ゆきの まほうを かけよう！','だいじな ものを しまえると いいね。','おへやに はるを とどけよう！','おへやが よぞらに なったら すてき！'][j]]],()=>v.page=2,'えらぼう')
+ const speaking=jump((age-(v.spoke??0))/.45);
+ me(342,493-(v.page?29*speaking:0),91,v.page?'happy':'normal');
+ if(v.page)at(422,264,1+.12*speaking,.09*S(t*4),()=>{glow(0,0,57);spark(0,0,26,gold,ivory)});
+ friend(id,821,475-(!v.page?22*speaking:0),103,'normal',.045*S(t*3));
+ for(let n=0;n<5;n++)stamp(590+173*C(n*1.27+.12*S(t)),269+111*S(n*1.27)+13*S(t*2+n),[4,4,4,5,2,0][j],j===3?colors[n]:j===4?'#ad7970':j===5?gold:'#86b6e4',1.25);
+ tell([[name,a,b],['ぷにゅ',['かぜが ふいても ぽかぽかに したいな。','ゆきを さわっても つめたくない もの…','とけない ゆきの まほうを かけよう！','だいじな ものを しまえると いいね。','おへやに はるを とどけよう！','おへやが よぞらに なったら すてき！'][j]]],()=>{v.openChoice=age;v.page=2;chime([72,79,84])},'えらぼう')
 };
 screens.plan=()=>{
  const i=D.i,g=D.gifts[i]||make(i,D.orders[i]);
@@ -153,14 +220,17 @@ screens.plan=()=>{
 };
 screens.packed=()=>{
  backdrop('packed',()=>room(3));header('サンタさんの ふくろ');
- let d=Math.min(1,age/1.25);
+ let d=smooth((age-.28)/.82);
+ if(d===1&&!v.landed){v.landed=true;pop(864,360,25,true);chime([67,72,76,79,84],.073)}
+ const impact=jump((age-1.09)/.27);
  santa(267,530,1.28,true);
- me(541,543-62*S(d*pi),84,'happy');
+ me(526,546-72*jump((age-.24)/.66),84,'happy',.15*jump((age-.11)/.19)+.1*jump((age-.87)/.23));
  oval(860,482,210,168,'#b71843','#842142',6);oval(861,365,159,69,'#832541');
  D.gifts.forEach((g,i)=>{if(g&&i!==D.i)wrap(g,762+i%3*92,365-Math.floor(i/3)*70,.84)});
- wrap(D.gifts[D.i],536+342*d,285-142*S(d*pi)+65*d,1.41-.36*d);
+ at(515+345*d,323-159*S(d*pi)+27*d,1.39-.33*d,.5*S(d*2*pi),()=>wrap(D.gifts[D.i],0,0,1));
+ c.save();c.translate(860,650);c.scale(1+.045*impact,1-.12*impact);c.translate(-860,-650);
  oval(860,526,209,130,gradient(390,225,'#f24452','#bb1540'));
- bow(860,427,2,gold);spark(860,543,61,ivory);
+ bow(860,427,2,gold);spark(860,543,61,ivory);c.restore();
  txt(kids[D.i][1]+' へ　こころを こめて！',600,691,31,ink,6);
  if(d===1&&D.clear){
  button('あそびばへ',324,761,279,home,mint);
@@ -227,11 +297,60 @@ function useGift(i,x,y,k,q=0){
  }
  })
 }
+// The knot follows the finger. Tapping the box or the large button also works.
+function untie(){
+ if(v.openAt!=null)return;
+ v.openAt=age;v.pulled=v.pull||0;chime([69,76,81],.074)
+}
+function boxInput(x,y,size){
+ hit(x-62*size,y-92*size,124*size,145*size,(u,w)=>{
+  const start=[u,w];v.pull=.08;
+  stroke((a,b)=>{
+   if(v.openAt!=null)return;
+   v.pull=pullDistance(a-start[0],b-start[1]);
+   if(v.pull>=1)untie()
+  },untie)
+ })
+}
+function surprise(g,x,y,k,draw,recipient){
+ const elapsed=age-(v.openAt??(age+1)),pull=drag?(v.pull||0):0;
+ const shown=v.openAt!=null;
+ const {lid,unwind,show,settle,flash,dimmer}=opening(elapsed);
+ const scaled=shown?(v.pulled||0)*(1-unwind):pull;
+ const paper=g?colors[g.paper]:red,rib=g?colors[g.ribbon]:gold;
+ const shake=shown?0:.039*S(t*9)*Math.max(0,S(t*2.4));
+ const leap=jump((elapsed-.18)/.61);
+ if(recipient)friend(recipient,771+91*show-110*settle,470-68*leap,96,shown&&elapsed>.23?'happy':'normal',.04*S(t*4)-.12*leap);
+ if(!shown&&!pull){
+  txt('リボンを ひいてね',x,y-k*89-9*S(t*4),24,ink,6);
+  txt('↑',x,y-k*68-9*S(t*4),34,red,6)
+ }
+ box(0,0,1200,820,0,'rgba(35,23,70,'+.52*dimmer+')');
+ if(dimmer>0)gleam(600,379,418,dimmer);
+ fade(1-smooth((elapsed-.51)/.37),()=>{
+  at(x,y+150*lid*lid,k*(1-.05*scaled),shake,()=>parcel(0,0,1,paper,rib,g?.style??1,{lid,unwind,pull:scaled}))
+ });
+ if(flash)fade(.8*flash,()=>glow(x,y-56,264,'#fffdeb'));
+ if(show>0){
+  const xx=mix(x,600,show)+settle*(g?113:125),yy=mix(y-54,346,show)-46*leap-35*settle;
+  if(!v.popped){v.popped=true;chime([60,67,72,76,79,84,91],.055,.057)}
+  at(xx,yy,show,-.24*(1-show),draw);
+  confetti(xx,yy,elapsed-.31,.88,62);
+  fade(smooth((elapsed-.46)/.22)*(1-settle),()=>{
+   txt(g?names[g.j][g.a]:'まほうの スノードーム',600,607,42,'#fff5c9',10,'#ab3854');
+  })
+ }
+ if(settle>0){
+  // Blend in the room at the peak of the reveal, with the gift in use.
+  fade(settle,()=>glow(600,365,570,'#fff9db'))
+ }
+ if(shown&&elapsed>=1.7){v.page=1;v.spoke=age;v.setDown=age;pop(764,304,17,true)}
+}
 screens.visit=()=>{
  const i=D.i,g=D.gifts[i],kid=kids[i];
  backdrop('visit'+i,()=>room(i,g.j===5));
  const q=Math.max(0,S(Math.PI*Math.min(1,Math.max(0,age-(v.playAt??-4))*.7)));
- if(g.j===5){
+ if(g.j===5&&v.page){
  let prev;
  for(let [a,b,f] of g.parts){
  let x=580+a*3,y=179+b*1.13;
@@ -241,12 +360,22 @@ screens.visit=()=>{
  }
  marks(D.decor[i]||[]);
  let p=v.page||0;
- me(238,471,90,p>1?'happy':'normal');
+ const openingNow=v.openAt!=null&&!p;
+ me(238,471-(openingNow?jump((age-v.openAt-.28)/.52)*65:0),90,p>1||openingNow?'happy':'normal');
+ if(openingNow){
+  c.save();c.translate(0,320*out((age-v.openAt)/.31));
+  tell([[kid[1],'ぷにゅ、みて！ サンタさんが きてくれたよ！','いっしょに あけてみよう！'],[]],()=>{});
+  c.restore();
+  fade(1-smooth((age-v.openAt)/.28),()=>card(g.card,997,354,.58));
+  surprise(g,539,416,1.65,()=>gift(g,0,0,1.36),kid[0]);return
+ }
  if(p===0){
- friend(kid[0],771,470,96);
- wrap(g,539,416,1.65);card(g.card,985,354,.58)
+ surprise(g,539,416,1.65,()=>gift(g,0,0,1.36),kid[0]);
+ at(997,354+5*S(t*3),.58,.09,()=>card(g.card,0,0,1))
  }else{
- useGift(i,748,338,1.03,q);
+ const arrival=age-v.setDown;
+ useGift(i,748-91*(1-out(arrival/.38)),338-29*jump(arrival/.54),1.03+.1*(1-spring(arrival/.51)),q);
+ if(arrival<.9)confetti(655,357,arrival+.53,.87,32);
  if(p===2){
  oval(268,381,18,14,'#fff4f7');path('M257 381Q267 374 277 381',null,'#3a2a3a',6);
  heart(331,284+S(t*4)*6,49)
@@ -256,9 +385,10 @@ screens.visit=()=>{
  D.seen[i]=true;go(D.clear?'hub':'morning');pop(595,368,18,true)
  },D.clear?'あそびばへ':'まちへ');
  if(!p){
- hit(836,242,292,221,()=>{v.zoom=true});
+ boxInput(539,416,1.65);
+ hit(836,242,292,221,()=>{v.zoom=true;v.zoomAt=age});
  if(v.zoom){
- box(0,0,1200,820,0,'#1e1948bd');card(g.card,600,372,1.89);
+ box(0,0,1200,820,0,'#1e1948bd');card(g.card,600,372,1.89*spring((age-v.zoomAt)/.4));
  txt('タッチで もどる',600,733,28,'white');hit(0,0,1200,820,()=>v.zoom=false)
  }
  }else if(p===1){
@@ -296,17 +426,24 @@ function paintScene(){
  panel(836,138,313,517);txt('かざり',992,188,27);
  for(let j=0;j<6;j++){
  let x=897+j%3*95,y=258+Math.floor(j/3)*85;
- dot(x,y,37,v.pen===j?'#d4f2e9':'#f1decc',v.pen===j?mint:ivory,4);stamp(x,y,j,v.f,1.25);
- region(x,y,45,()=>v.pen=j)
+ dot(x,y,37,v.pen===j?'#d4f2e9':'#f1decc',v.pen===j?mint:ivory,4);stamp(x,y,j,v.f,1.25+tapped(x,y)*.33);
+ region(x,y,45,()=>{
+  v.pen=j;tone(70+j*2);
+  stroke((a,b)=>v.floating=[a,b],(a,b)=>{
+   v.floating=null;
+   if(a>=65&&a<802&&b>119&&b<666&&list.length<55)place(list,[a,b,v.pen,v.f,1.08],a,b)
+  })
+ })
  }
  for(let j=0;j<8;j++){
  let x=886+j%4*71,y=444+Math.floor(j/4)*72;
- dot(x,y,27,colors[j],v.f===colors[j]?ink:'#efcbbe',4);region(x,y,35,()=>v.f=colors[j])
+ dot(x,y,27+tapped(x,y)*6,colors[j],v.f===colors[j]?ink:'#efcbbe',4);region(x,y,35,()=>v.f=colors[j])
  }
  hit(65,119,737,547,(x,y)=>{
  if(list.length>=55)return tip('いっぱい！ ひとつ もどしてね');
- list.push([x,y,v.pen,v.f,1.08]);pop(x,y,5)
+ place(list,[x,y,v.pen,v.f,1.08],x,y)
  });
+ if(v.floating&&drag)stamp(v.floating[0],v.floating[1]-15,v.pen,v.f,1.5);
  button('ひとつ もどす',990,599,254,()=>list.pop(),mint,58,24);
  if(list.length||townDay)button('できた！',938,743,322,()=>{
  if(townDay)home();else go(tree?'cake':'dance');pop(567,461,22)
@@ -319,42 +456,148 @@ function paintScene(){
 }
 screens.tree=screens.cake=screens.decor=paintScene;
 const moves=['ぴょん','ぷにゅっ','くるり','ばんざい'];
-function danceMove(actor,x,y,r,j,act){
- let q=act===null?0:Math.max(0,Math.min(1,(age-act)*1.6)),bounce=S(pi*q);
- let spin=j===2?2*pi*q:0,sq=j===1?.31*bounce:.035*S(t*6),up=j===0?92*bounce:j===3?29*bounce:0;
- at(x,y-r-up,1,spin,()=>{
- if(actor==='punyu')me(0,r,r,'happy',sq);else friend(actor,0,r,r,'happy',sq);
- if(j===3&&bounce>.12)for(let d of [-1,1])heart(r*d,-r*bounce,45*bounce)
- })
+const beatLength=.67;
+const troupe=['fuwari','gorota','pokari','kirara','popuri','chapu','moya','punyu'];
+const positions=[[132,403],[353,403],[842,403],[1065,403],[158,616],[369,616],[956,616],[627,628]];
+function danceMove(actor,x,y,r,j,act,index){
+ const delay=index===7?0:.045+(index%4)*.031;
+ const q=act==null?1:unit((age-act-delay)/.51);
+ const prep=jump(q/.2),float=jump((q-.13)/.7),land=jump((q-.78)/.22);
+ const sway=S((age-(v.start??0))*pi/beatLength+index*.27);
+ const spin=j===2?2*pi*smooth(q):0;
+ const sq=.023*S(t*6)+.14*prep+.12*land+(j===1?.31:-.067)*float;
+ const up=[72,8,42,36][j]*float*(index<4?.72:1);
+ const side=sway*(index===7?19:9)*(j===2?1+float:1);
+ oval(x+side,y+3,r*(.94-.29*float),13,'#4b164747');
+ if(j===2&&float>.05){
+  for(let i=1;i<11;i++){
+   const a=spin-.2*i;
+   spark(x+side+(r+15)*C(a),y-r-up+r*S(a),16*float*(1-i*.08),i%2?gold:ivory,null,q,4)
+  }
+ }
+ at(x+side,y-r-up,1,spin+.095*sway,()=>{
+  if(actor==='punyu')me(0,r,r,'happy',sq);else friend(actor,0,r,r,'happy',sq);
+  if(j===3&&float>.01)for(let d of [-1,1])heart(r*d,-r*float,49*float)
+ });
+ if(j===0&&land>.02)for(let d of [-1,1])spark(x+side+.87*r*d,y-10,17*land,ivory,null,t,4)
+}
+function platform(x,y,w,ry,col){
+ oval(x,y+31,w,ry,'#6d2957','#ffd880',5);
+ oval(x,y+17,w,ry,col,'#ffb797',4);
+ oval(x,y,w,ry,gradient(y-ry,2*ry,'#fffbe9','#ffdaea','#ccadea'),ivory,6);
+ oval(x,y,w-17,ry-10,null,'#fc80b0',3);
+ for(let i=0;i<27;i++){
+  const a=i/26*pi;
+  dot(x+(w-5)*C(a),y+23+ry*S(a),7,'#fff3bb','#df763f',2)
+ }
+}
+function theatre(){
+ village();
+ box(0,0,1200,820,0,gradient(0,750,'#200c46ae','#65337791','#3d1846d1'));
+ pine(603,488,1.65,true);
+ for(const d of [-1,1]){
+  c.save();if(d<0){c.translate(1200,0);c.scale(-1,1)}
+  for(let j=0;j<4;j++){
+   const a=j*28;
+   path('M'+a+' 0h138Q'+(a+111)+' 194 '+a+' 286Q'+(a+23)+' 349 '+(a+25)+' 495H0V0Z',
+    gradient(0,495,j%2?'#db345f':'#ae2251','#951846','#ec5076'),'#922250',3)
+  }
+  bow(65,268,1.3,gold);
+  c.restore()
+ }
+ garland(-18);
+ platform(600,402,594,69,'#9d4689');
+ platform(600,588,605,97,'#d84372')
+}
+function lights(seconds){
+ const pulse=jump((age-(v.act??-5))/.52);
+ const co=['#ffd15d','#ff72b9','#72e8ff','#ab8bff'][v.current||0];
+ for(let d of [-1,1]){
+  const x=600+d*415,u=600+d*(174+207*S(seconds*2.1));
+  const g=c.createLinearGradient(x,28,u,673);g.addColorStop(0,co+'a0');g.addColorStop(1,co+'0c');
+  c.beginPath();c.moveTo(x-13,12);c.lineTo(x+13,12);c.lineTo(u+202,652);c.lineTo(u-202,652);c.closePath();
+  c.fillStyle=g;c.fill();
+  oval(u,604,172,41,co+'48');
+  glow(x,35,73,co);dot(x,35,13,ivory);
+ }
+ for(let i=0;i<8;i++){
+  const [x,y]=positions[i];
+  oval(x,y,102+14*pulse,24,co+'85');
+  oval(x,y,89+14*pulse,18,'#fff8');
+ }
+}
+function musicStep(index,j){
+ const root=[48,53,55,48,57,53,55,48][index];
+ const pitch=[72,76,79,84][j];
+ tone(root,.55,.066);tone(root+12,.32,.035,.33);
+ tone(pitch,.44,.059);tone(pitch+7,.27,.023,.18);tone(pitch+12,.25,.03,.335);
+}
+function cue(j){
+ v.current=j;v.act=age;tone([72,76,79,84][j],.37,.047);
+}
+function beginDance(){
+ v.begin=true;v.start=age;v.seq=[];v.current=0;v.play=false;v.done=false;v.finish=null;
+ v.act=null;v.index=0;v.edit=null;v.beat=null;chime([60,67,72,79])
 }
 screens.dance=()=>{
- backdrop('party',()=>{village();pine(589,559,2.03,true);garland()});
- snow(65,true);
- at(590,558,.81,0,()=>{c.translate(-447,-651);marks(D.tree)});
- at(973,577,.41,0,()=>{c.translate(-450,-580);cake();marks(D.cake)});
  if(!v.begin){
- friend('chapu',423,496,95,'happy');friend('moya',803,499,112,'normal');
- tell([['でかもやもや','ぼく、ダンスは はじめてで…','みんなと おどれるかなあ。'],['ちゃぷ','ぼくも まえは どきどき したんだ。','だいじょうぶ！ ぼくと いっしょに おどろう！']],()=>v.begin=true,'おどろう！');return
+  backdrop('party',()=>{village();pine(589,559,2.03,true);garland()});
+  snow(65,true);
+  at(590,558,.81,0,()=>{c.translate(-447,-651);marks(D.tree)});
+  at(973,577,.41,0,()=>{c.translate(-450,-580);cake();marks(D.cake)});
+  const j=jump((age-(v.spoke??0))/.53);
+  friend('chapu',423,496-38*j,95,'happy',.055*S(5*t));friend('moya',803,499,112,v.page?'happy':'normal',.06*S(t*4));
+  tell([['でかもやもや','ぼく、ダンスは はじめてで…','みんなと おどれるかなあ。'],['ちゃぷ','ぼくも まえは どきどき したんだ。','だいじょうぶ！ ぼくと いっしょに おどろう！']],beginDance,'おどろう！');return
  }
- v.seq??=[];v.current??=0;
  if(v.play&&age>=v.beat){
- let j=v.seq[v.index++];v.current=j;v.act=age;v.beat=age+.69;
- tone(69+[3,7,10,12][j]);if(v.index===v.seq.length){v.play=false;v.done=true;pop(600,453,31,true)}
+  if(v.index===v.seq.length){
+   v.done=true;v.play=false;v.finish=age;
+   chime([60,67,72,76,79,84,88,91],.075,.053)
+  }else{
+   const j=v.seq[v.index];cue(j);musicStep(v.index,j);v.index++;v.beat+=beatLength
+  }
  }
- header(v.play?'みんなで ぷにゅぷにゅ ダンス！':v.done?'だいせいこう！':'すきな おどりを ８こ えらぼう');
- ['fuwari','gorota','pokari','kirara','popuri','chapu','moya','punyu'].forEach((id,i)=>{
- let x=[141,365,762,1066,210,395,891,602][i],y=i<4?418:639;
- danceMove(id,x,y,i===7?93:69,v.current,v.act??null)
- });
+ const a=age-v.start,finale=v.done?age-v.finish:-1;
+ backdrop('theatre',theatre);
+ at(603,488,.74,0,()=>{c.translate(-447,-651);marks(D.tree)});
+ lights(a);snow(24,true);
+ header(v.done?'みんな さいこう！':v.play?'ぷにゅぷにゅ クリスマスライブ！':v.edit!=null?'いれかえる おどりを えらんでね':'すきな おどりを ８こ えらぼう');
  for(let j=0;j<8;j++){
- let x=321+j*80;dot(x,145,27,v.seq[j]==null?'#eff9ff80':ivory,v.play&&j===v.index-1?gold:ivory,4);
- if(v.seq[j]!=null)stamp(x,145,v.seq[j],colors[v.seq[j]],.89)
+  const x=321+j*80,active=v.play&&j===v.index-1||v.edit===j;
+  const q=j===v.last?jump((age-v.act)/.41):0;
+  if(active)glow(x,145,54);
+  dot(x,145,28+(active?6:0)+4*q,v.seq[j]==null?'#555081':ivory,active?gold:ivory,4);
+  if(v.seq[j]!=null){
+   stamp(x,145,v.seq[j],colors[v.seq[j]],1+.26*q);
+   if(!v.play&&!v.done)region(x,145,36,()=>{v.edit=v.edit===j?null:j;cue(v.seq[j])})
+  }else txt(j+1,x,144,21,ivory)
  }
- if(v.done){button('もういちど',320,745,265,()=>go('dance'),mint);button(D.clear?'あそびばへ':'おうちへ かえる',837,745,344,()=>go(D.clear?'hub':'end'))}
- else if(!v.play)moves.forEach((s,j)=>button(s,195+j*268,746,236,()=>{
- if(v.play)return;v.seq.push(j);v.current=j;v.act=age;tone(72+3*j);pop(618,500,6);
- if(v.seq.length===8){v.play=true;v.index=0;v.beat=age+.7}
- },[red,mint,'#845cba','#d36a34'][j]))
+ troupe.forEach((id,i)=>{
+  const [x,y]=positions[i],p=spring((a-i*.035)/.64);
+  if(p>0)around(x,y,p,0,()=>danceMove(id,x,y,i===7?92:i<4?60:78,v.current,v.act,i))
+ });
+ if(v.play){
+  const q=unit((age-v.act)/beatLength);
+  for(let d of [-1,1])for(let j=0;j<3;j++){
+   let x=600+d*(236+j*84);
+   spark(x,737,12+10*jump(q),colors[j+1],ivory,d*q*2)
+  }
+  txt(v.index?moves[v.current]+' ♪':'いくよ！',600,740-7*jump(q),41,ivory,9,'#9c3767')
+ }
+ if(v.done){
+  for(let d of [-1,1])confetti(600+d*293,314,finale,.98,74);
+  for(let j=0;j<8;j++){
+   const [x,y]=positions[j];
+   heart(x+56,y-154+9*S(t*4+j),32*spring((finale-j*.045)/.38))
+  }
+  button('もういちど',320,745,265,beginDance,mint);
+  button(D.clear?'あそびばへ':'おうちへ かえる',837,745,344,()=>go(D.clear?'hub':'end'))
+ }else if(!v.play)moves.forEach((s,j)=>button(s,195+j*268,746,236,()=>{
+  const n=v.edit??v.seq.length;
+  v.seq[n]=j;v.edit=null;v.last=n;cue(j);pop(321+n*80,145,7);
+  if(v.seq.length===8){v.play=true;v.index=0;v.beat=age+.76}
+ },[red,mint,'#845cba','#d36a34'][j]));
+ fade(1-smooth(a/.45),()=>box(0,0,1200,820,0,'#241340'))
 };
 // Snow globe placements are relative to the glass, including bonus visitors.
 function initialGlobe(){
@@ -375,7 +618,7 @@ function globe(x,y,k){
  }
  const force=Math.max(0,(v.shake||0)-age);
  for(let i=0;i<96;i++){
- let a=215*S(236*i)+force*23*S(i+6*t),b=((123.3*i+t*29+force*217)%440+440)%440-220;
+ let a=190*S(236*i)+force*23*S(i+6*t),b=((123.3*i+t*29+(v.flurry||0))%440+440)%440-220;
  dot(a,b,1.5+i%3,'#ffffffbd')
  }
  path('M-179 -62Q-144 -165 -49 -182',null,'#ffffff91',17);dot(-182,-34,9,'#fff9');
@@ -387,7 +630,11 @@ function globe(x,y,k){
 screens.end=()=>{
  backdrop('end',()=>room(5,true));
  me(277,504,93,'happy');
- if(!v.page)parcel(750,396,2.21,red,gold,1);
+ if(!v.page){
+  const anim=v.openAt!=null;
+  surprise(null,750,396,2.21,()=>globe(0,0,.91));
+  if(anim)return;
+ }
  else globe(725,302+7*S(t*3),.92);
  tell([['ぷにゅ','ぼくの まくらもとにも プレゼントが ある！','あっ、サンタさんから おてがみだ。'],
  ['サンタさん','せかいで いちばん やさしい ちいさな サンタさんへ。','きみの だいすきな みんなを ここに あつめたよ。'],
@@ -395,36 +642,46 @@ screens.end=()=>{
  ['ぷにゅ','わあ… みんな わらってる！','メリークリスマス！']],()=>{
  D.clear=true;go('globe');pop(575,314,52,true)
  },'ゆらして みる');
+ if(!v.page)boxInput(750,396,2.21);
  if(!D.globe.length)initialGlobe()
 };
 screens.globe=()=>{
  backdrop('globe',()=>village());snow(52,true);
  header('まほうの スノードーム');
- let edit=v.edit,x=edit?399:600,y=389,k=1.22;
+ let edit=v.edit,y=389,k=1.22;
+ const shift=spring((age-(v.switched??-1))/.41);
+ const x=edit?mix(600,399,shift):mix(399,600,shift);
  let a=Math.max(0,(v.shake||0)-age);
- at(x,y,k,.065*S(age*17)*a,()=>globe(0,0,1));
+ v.flurry=(v.flurry||0)-dt*a*208;
+ v.tilt??=0;
+ if(!drag)v.tilt*=Math.exp(-dt*8);
+ at(x,y,k,.065*S(age*17)*a+v.tilt,()=>globe(0,0,1));
  hit(x-266,y-266,532,532,(u,b)=>{
- if(!edit){v.shake=age+1.6;pop(u,b,19);return}
+ if(!edit){
+  v.shake=age+1.6;pop(u,b,19);chime([72,76,79,84,88]);
+  stroke((a,b)=>{v.tilt=Math.max(-.31,Math.min(.31,(a-u)/590));v.shake=age+1.45});
+  return
+ }
  if(Math.hypot(u-x,b-y)>238||b>565)return;
  if(D.globe.length>=34)return tip('いっぱい！ ひとつ もどしてね');
  D.globe.push([(u-x)/k,(b-y)/k,v.item]);pop(u,b,5)
  });
  if(edit){
- panel(727,143,399,489);
+ c.save();c.translate(480*(1-shift),0);panel(727,143,399,489);
  let options=[9,10,11,12,...kids.map((_,i)=>i).filter(i=>D.gifts[i]),13,14,15,16,17,18];
  options.forEach((j,i)=>{
  let u=783+i%4*95,b=206+Math.floor(i/4)*90;
- dot(u,b,38,v.item===j?'#ffc553':'#d5eef6');
+ dot(u,b,38+6*tapped(u,b),v.item===j?'#ffc553':'#d5eef6');
  if(j===9)me(u,b+24,22);else if(j===10)pine(u,b+32,.28,true);else if(j===11)house(u,b+27,.29);
  else if(j===12)friend('moya',u,b+27,25);else if(j>=13)stamp(u,b,j-13,colors[(j+3)%7]);else friend(kids[j][0],u,b+26,25);
  region(u,b,43,()=>v.item=j)
  });
- button('ひとつ もどす',587,747,273,()=>D.globe.pop(),mint);
+ c.restore();button('ひとつ もどす',587,747,273,()=>D.globe.pop(),mint);
  button('さいしょの かざり',228,747,325,initialGlobe,'#80569a',68,26);
- button('できた！',969,747,273,()=>v.edit=false)
+ button('できた！',969,747,273,()=>{v.edit=false;v.switched=age})
  }else{
- button('ゆらす ♪',598,740,278,()=>{v.shake=age+1.8;pop(573,370,25)},mint);
- button('かざる',234,740,242,()=>{v.edit=true;v.item=9},gold);
+ button('ゆらす ♪',598,740,278,()=>{v.shake=age+1.8;pop(573,370,25);chime([76,79,83,86,91])},mint);
+ button('かざる',234,740,242,()=>{v.edit=true;v.item=9;v.switched=age;v.shake=0},gold);
  button('あそびばへ',961,740,301,home)
  }
 };
@@ -435,7 +692,7 @@ screens.hub=()=>{
  ['きせかえ','dress'],['スノードーム','globe'],['パーティー','tree']
  ];
  entries.forEach(([name,to],i)=>{
- let x=245+i%3*355,y=259+Math.floor(i/3)*281;
+ let x=245+i%3*355,y=259+Math.floor(i/3)*281+68*(1-spring((age-.026*i)/.54));
  panel(x-155,y-125,310,241,i%2?'#fff7df':'#fff4f6');
  if(i===0)parcel(x,y-26,1.17,mint,gold,1);
  if(i===1)sleigh(x+16,y-20,.39,D.wear,true);
@@ -466,9 +723,11 @@ screens.dress=()=>{
  backdrop('dress',()=>village());header('どれを きて いこう？');
  ['サンタ','トナカイ','ゆきだるま','ほしの こ'].forEach((a,i)=>{
  let x=190+i*273;
- panel(x-117,231,234,321,D.wear===i?'#ffeba8':ivory);pun(x,441,83,'happy',.03*S(3*t),i);
+ panel(x-117,231,234,321,D.wear===i?'#ffeba8':ivory);const k=D.wear===i?jump((age-(v.wore??-1))/.5):0;
+ if(D.wear===i)gleam(x,360,135,.8);
+ pun(x,441-33*k,83,'happy',.03*S(3*t)-.08*k,i);
  txt(a,x,494,27);
- hit(x-117,231,234,321,()=>{D.wear=i;pop(x,390,15,true)})
+ hit(x-117,231,234,321,()=>{D.wear=i;v.wore=age;chime([69,72,79+i]);pop(x,390,15,true)})
  });
  button('これに する',600,721,323,home)
 };
