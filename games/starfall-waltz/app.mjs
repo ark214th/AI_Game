@@ -96,7 +96,7 @@ function refreshSettings() {
 // ---------- 音楽室 ----------
 let roomTrack = 'title';
 function buildMusic() {
-  const list = $('musicList'); list.innerHTML = '';
+  const list = $('musicList'), top = list.scrollTop; list.innerHTML = '';
   TRACK_ORDER.forEach((id, i) => {
     const s = TRACKS[id], btn = document.createElement('button');
     if (id === roomTrack) btn.setAttribute('aria-current', 'true');
@@ -107,6 +107,7 @@ function buildMusic() {
     });
     list.appendChild(btn);
   });
+  list.scrollTop = top; // 選び直しても、リストの位置はそのまま
   const s = TRACKS[roomTrack];
   $('musicNo').textContent = `No.${String(TRACK_ORDER.indexOf(roomTrack) + 1).padStart(2, '0')}　♩=${s.bpm}　3拍子`;
   $('musicTitle').textContent = s.title; $('musicEn').textContent = s.en; $('musicComment').textContent = s.comment;

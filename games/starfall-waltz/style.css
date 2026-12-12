@@ -100,7 +100,9 @@ h2 small { display: block; font-family: var(--sans); font-style: normal; font-si
 .back, .text { display: inline-block; color: var(--muted); font-size: 12px; text-decoration: none; padding: 10px 16px; border-radius: 99px; border: 1px solid rgba(169, 163, 214, .3); margin-top: 8px; }
 .stat { font-size: 14px; color: #e6e0ff; margin: 8px 0; }
 
-.plist { text-align: left; margin: 12px 0; display: grid; gap: 4px; max-height: 66vh; overflow-y: auto; padding-right: 4px; }
+.plist { text-align: left; margin: 12px 0; display: grid; gap: 4px; max-height: 66vh; overflow-y: auto; padding-right: 4px; touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+/* ボタンは既定で touch-action: none なので、リストの中では縦スクロールを許す */
+.plist button { touch-action: pan-y; }
 .plist h3 { margin: 8px 0 2px; font-family: var(--serif); font-style: italic; font-size: 18px; color: var(--gold); font-weight: 700; }
 .plist h3 small { font-family: var(--sans); font-style: normal; font-size: 11px; color: var(--muted); margin-left: 8px; }
 .plist button { display: grid; grid-template-columns: 58px 1fr auto; gap: 10px; align-items: center; text-align: left; padding: 8px 12px; border-radius: 4px; background: rgba(255, 255, 255, .04); border-left: 2px solid rgba(243, 213, 140, .3); }

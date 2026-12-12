@@ -118,7 +118,7 @@ function buildPractice() {
   });
 }
 function buildMusic() {
-  const list = $('musicList'); list.innerHTML = '';
+  const list = $('musicList'), top = list.scrollTop; list.innerHTML = '';
   TRACK_ORDER.forEach((id, i) => {
     const s = SONGS[id], heard = true, btn = document.createElement('button');
     btn.disabled = !heard; if (id === roomTrack) btn.setAttribute('aria-current', 'true');
@@ -126,6 +126,7 @@ function buildMusic() {
     btn.addEventListener('click', () => { roomTrack = id; sound.play(id); buildMusic(); });
     list.appendChild(btn);
   });
+  list.scrollTop = top; // 選び直しても、リストの位置はそのまま
   const s = SONGS[roomTrack];
   $('musicNo').textContent = `No.${String(TRACK_ORDER.indexOf(roomTrack) + 1).padStart(2, '0')}　♩=${s.bpm}　${s.bar === 3 ? '3拍子' : '4拍子'}`;
   $('musicTitle').textContent = s.title; $('musicEn').textContent = s.en; $('musicComment').textContent = s.comment;
