@@ -3,6 +3,7 @@ import {Game, W, H, DIFFICULTIES, DEFAULT_LEVEL, MAX_POWER, clamp} from './core.
 import {ATTACKS, BOSSES} from './content.mjs';
 import {Renderer} from './render.mjs';
 import {Sound} from './audio.mjs';
+import {TRACKS, TRACK_ORDER} from './music.mjs';
 
 const $ = id => document.getElementById(id);
 const STORE = 'starfall-waltz-v1', STEP = 1000 / 60, MAX_CONTINUES = 3;
@@ -47,7 +48,7 @@ const touches = new Map(); // フィールド上で触れている指（2本目�
 renderer.history = id => game && game.mode !== 'demo' ? hist(id, game.level) : null;
 
 // ---------- 画面 ----------
-const SCREENS = ['title', 'practice', 'help', 'settings', 'pause', 'gameover', 'practiceResult', 'ending'];
+const SCREENS = ['title', 'practice', 'music', 'help', 'settings', 'pause', 'gameover', 'practiceResult', 'ending'];
 function show(name) {
   screen = name;
   for (const s of SCREENS) $(s).hidden = s !== name;
@@ -57,7 +58,7 @@ function show(name) {
   const first = name !== 'playing' && $(name)?.querySelector('.menu button:not([disabled]), .plist button:not([disabled]), button');
   if (first && !matchMedia('(pointer:coarse)').matches) first.focus({preventScroll: true});
 }
-function activeGame() { return game && screen !== 'title' && screen !== 'practice' && screen !== 'help' && screen !== 'settings' ? game : demo; }
+function activeGame() { return game && screen !== 'title' && screen !== 'practice' && screen !== 'music' && screen !== 'help' && screen !== 'settings' ? game : demo; }
 
 function refreshDifficulty() {
   for (const box of document.querySelectorAll('.difficulty')) {
@@ -90,6 +91,39 @@ function buildPractice() {
 function refreshSettings() {
   $('soundToggle').querySelector('b').textContent = save.sound ? 'ON' : 'OFF';
   $('musicVol').value = save.music; $('sfxVol').value = save.sfx; $('sens').value = save.sens; $('sensOut').textContent = save.sens.toFixed(1);
+}
+
+// ---------- 音楽室 ----------
+let roomTrack = 'title';
+function buildMusic() {
+  const list = $('musicList'); list.innerHTML = '';
+  TRACK_ORDER.forEach((id, i) => {
+    const s = TRACKS[id], btn = document.createElement('button');
+    if (id === roomTrack) btn.setAttribute('aria-current', 'true');
+    btn.innerHTML = `<span class="no">${String(i + 1).padStart(2, '0')}</span><span class="nm">${s.title}<small>${s.en}</small></span><span class="hs">${id === roomTrack ? '♪' : ''}</span>`;
+    btn.addEventListener('click', () => {
+      if (roomTrack !== id) { roomTrack = id; sound.play(id); }
+      buildMusic(); list.children[i]?.focus({preventScroll: true});
+    });
+    list.appendChild(btn);
+  });
+  const s = TRACKS[roomTrack];
+  $('musicNo').textContent = `No.${String(TRACK_ORDER.indexOf(roomTrack) + 1).padStart(2, '0')}　♩=${s.bpm}　3拍子`;
+  $('musicTitle').textContent = s.title; $('musicEn').textContent = s.en; $('musicComment').textContent = s.comment;
+}
+function drawScope() {
+  const cv = $('scope'), c = cv.getContext('2d'), w = cv.width, h = cv.height, spec = sound.spectrum(), p = sound.pulse();
+  c.clearRect(0, 0, w, h);
+  const n = 56, bw = w / n;
+  for (let i = 0; i < n; i++) {
+    const v = spec ? spec[Math.floor(1 + i * 1.5)] / 255 : 0, bh = Math.max(2, v * v * (h - 24));
+    const g = c.createLinearGradient(0, h, 0, h - bh); g.addColorStop(0, '#5b86ff'); g.addColorStop(.6, '#ff79d8'); g.addColorStop(1, '#ffe28a');
+    c.fillStyle = g; c.fillRect(i * bw + 1.5, h - bh - 6, bw - 3, bh);
+  }
+  c.fillStyle = `rgba(255,226,138,${.25 + p * .75})`; c.beginPath(); c.arc(w - 18, 18, 5 + p * 5, 0, Math.PI * 2); c.fill();
+  const t = TRACKS[roomTrack];
+  c.fillStyle = 'rgba(233,226,255,.7)'; c.font = 'italic 600 15px Georgia,serif';
+  if (sound.track === roomTrack && t) c.fillText(`bar ${sound.bar % t.bars.length + 1} / ${t.bars.length}`, 12, 22);
 }
 
 // ---------- 進行 ----------
@@ -219,6 +253,7 @@ function menuKey(e) {
   } else if (['KeyX', 'Escape', 'Backspace'].includes(e.code)) {
     sound.sfx('cancel');
     if (screen === 'pause') resume();
+    else if (screen === 'music') toTitle();
     else if (['practice', 'help', 'settings'].includes(screen)) { show('title'); refreshTitle(); }
   }
 }
@@ -261,6 +296,7 @@ $('skipBtn').addEventListener('click', () => game?.skipDialogue());
 
 const ACTIONS = {
   start: startStory, practice: () => { persist(); sound.resume(); sound.play('title'); buildPractice(); show('practice'); }, help: () => show('help'),
+  music: () => { persist(); sound.resume(); roomTrack = 'title'; sound.play('title'); buildMusic(); show('music'); },
   settings: () => { refreshSettings(); show('settings'); }, title: toTitle, resume, retry, continue: continueGame,
 };
 document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => {
@@ -335,6 +371,7 @@ function frame(now) {
   const g = activeGame();
   renderer.draw(g, {demo: g === demo});
   updateHud();
+  if (screen === 'music') drawScope();
   requestAnimationFrame(frame);
 }
 

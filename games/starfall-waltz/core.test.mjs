@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Game, W, H, PLAYER_R, GRAZE_R, POC_Y, DEATHBOMB_FRAMES, EXTENDS, ATTACKS, BOSSES, DIFFICULTIES} from './core.mjs';
-import {TRACKS, midi, chord} from './music.mjs';
+import {TRACKS, TRACK_ORDER, midi, chord} from './music.mjs';
 
 // ボスの攻撃中、弾以外の要素を排除した検証用の状況
 function arena(id = 'c_n1', o = {}) {
@@ -251,4 +251,13 @@ test('最後の攻撃を倒した瞬間にボス撃破になり、体力が戻�
   g.events.length = 0; g.boss.hp = 0; g.atk.t = 100; g.step({});
   assert.equal(g.phase, 'clear'); assert.equal(g.boss, null);
   assert.ok(g.events.some(e => e.type === 'bossDown'));
+});
+
+test('音楽室：全曲が曲順にちょうど1回ずつ並び、曲名・英題・メモがある', () => {
+  assert.deepEqual([...TRACK_ORDER].sort(), Object.keys(TRACKS).sort());
+  assert.equal(new Set(TRACK_ORDER).size, TRACK_ORDER.length);
+  for (const id of TRACK_ORDER) {
+    const t = TRACKS[id];
+    assert.ok(t.title && t.en && t.comment && t.comment.length > 30, id);
+  }
 });

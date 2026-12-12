@@ -6,7 +6,7 @@ const hz = m => 440 * Math.pow(2, (m - 69) / 12);
 export class Sound {
   constructor({enabled = true, music = .7, sfx = .7} = {}) {
     this.enabled = enabled; this.musicVol = music; this.sfxVol = sfx;
-    this.ctx = null; this.track = null; this.seq = null; this.last = {};
+    this.ctx = null; this.track = null; this.seq = null; this.last = {}; this.pulses = []; this.bar = 0;
   }
   init() {
     if (this.ctx) { this.unlock(); return; }
@@ -17,6 +17,8 @@ export class Sound {
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
     this.master.connect(comp); comp.connect(c.destination);
     this.musicBus = c.createGain(); this.musicBus.gain.value = this.musicVol * .55; this.musicBus.connect(this.master);
+    // 音楽室のスペクトル表示用
+    if (c.createAnalyser) { this.analyser = c.createAnalyser(); this.analyser.fftSize = 256; this.analyser.smoothingTimeConstant = .78; this.musicBus.connect(this.analyser); this.spec = new Uint8Array(this.analyser.frequencyBinCount); }
     this.sfxBus = c.createGain(); this.sfxBus.gain.value = this.sfxVol; this.sfxBus.connect(this.master);
     // 残響：ノイズを減衰させたインパルス応答
     const len = c.sampleRate * 2.2, ir = c.createBuffer(2, len, c.sampleRate);
@@ -53,9 +55,21 @@ export class Sound {
     const c = this.ctx, now = c.currentTime;
     if (this.seq) { const old = this.seq.bus; old.gain.setTargetAtTime(0, now, .25); setTimeout(() => old.disconnect(), 1500); }
     const bus = c.createGain(); bus.connect(this.musicBus); bus.connect(this.revSend);
+    this.pulses = []; this.bar = 0;
     this.seq = id && TRACKS[id] ? {def: TRACKS[id], step: 0, next: now + .15, bus} : null;
   }
   stopMusic() { this.play(null); }
+  // いまの拍の強さ（1 → 0 に減衰）と、鳴っている小節。音楽室の表示が拍に合わせて脈打つのに使う
+  pulse() {
+    const c = this.ctx; if (!c || !this.seq || c.state !== 'running') return 0;
+    const now = c.currentTime; let v = 0;
+    for (const p of this.pulses) {
+      if (p.t > now) break;
+      this.bar = p.bar; v = Math.max(v, p.s * Math.exp(-(now - p.t) * 7));
+    }
+    return v;
+  }
+  spectrum() { if (!this.analyser) return null; this.analyser.getByteFrequencyData(this.spec); return this.spec; }
   pump() {
     const s = this.seq, c = this.ctx; if (!s || !c || c.state !== 'running') return;
     const e8 = 60 / s.def.bpm / 2;
@@ -65,6 +79,8 @@ export class Sound {
   scheduleStep(s, step, t, e8) {
     const def = s.def, bars = def.bars, bi = Math.floor(step / 6) % bars.length, pos = step % 6;
     const [cname, mel] = bars[bi], tokens = mel.split(/\s+/), ch = chord(cname), style = def.style, out = s.bus;
+    if (pos % 2 === 0) this.pulses.push({t, s: pos === 0 ? 1 : .45, bar: bi});
+    if (this.pulses.length > 64) this.pulses.splice(0, this.pulses.length - 48);
     const tok = tokens[pos];
     if (tok && tok !== '-' && tok !== '.') {
       let len = 1; while (tokens[pos + len] === '-') len++;

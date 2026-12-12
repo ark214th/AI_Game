@@ -47,6 +47,7 @@
     <nav class="menu">
       <button data-act="start">はじめる<small>GAME START</small></button>
       <button data-act="practice">アリア・プラクティス<small>SPELL PRACTICE</small></button>
+      <button data-act="music">音楽室<small>MUSIC ROOM</small></button>
       <button data-act="help">あそびかた<small>HOW TO PLAY</small></button>
       <button data-act="settings">設定<small>OPTION</small></button>
     </nav>
@@ -61,6 +62,23 @@
     <h2>ARIA PRACTICE<small>一度出会ったスペルアリアを、何度でも練習できます</small></h2>
     <div class="difficulty" role="radiogroup" aria-label="難易度"></div>
     <div id="practiceList" class="plist"></div>
+    <button class="text" data-act="title">もどる</button>
+  </div>
+</section>
+
+<section id="music" class="screen" hidden>
+  <div class="panel wide music">
+    <h2>MUSIC ROOM<small>全8曲。曲ごとに、作ったときのメモを添えています</small></h2>
+    <div class="cols">
+      <div id="musicList" class="plist"></div>
+      <div class="now">
+        <canvas id="scope" width="560" height="200" aria-hidden="true"></canvas>
+        <p class="no" id="musicNo">No.01</p>
+        <h3 id="musicTitle"></h3>
+        <p class="en" id="musicEn"></p>
+        <p class="comment" id="musicComment"></p>
+      </div>
+    </div>
     <button class="text" data-act="title">もどる</button>
   </div>
 </section>
