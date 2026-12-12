@@ -56,6 +56,7 @@ let speedIndex = 1;
 let currentZone = -1;
 let toastTimer = 0;
 let audio = null;
+let audioAway = false;
 let muted = false;
 let simulatedSpeed = 0;
 
@@ -750,6 +751,7 @@ function togglePause() {
 }
 
 function initAudio() {
+  if (audioAway) return;
   if (audio) {
     audio.context.resume();
     audio.master.gain.setTargetAtTime(muted ? 0 : 0.2, audio.context.currentTime, 0.25);
@@ -797,7 +799,7 @@ function initAudio() {
 }
 
 function updateAudio(speed) {
-  if (!audio) return;
+  if (!audio || audioAway) return;
   const now = audio.context.currentTime;
   const moving = rideState === 'riding' ? 1 : 0;
   audio.windGain.gain.setTargetAtTime(moving * THREE.MathUtils.clamp((speed - 35) / 210, 0.02, 0.38), now, 0.08);
@@ -807,7 +809,7 @@ function updateAudio(speed) {
 }
 
 function playChime(step) {
-  if (!audio || muted) return;
+  if (!audio || muted || audioAway) return;
   const now = audio.context.currentTime;
   const base = 392 * Math.pow(2, (step % 5) / 12);
   [0, 0.12, 0.25].forEach((delay, index) => {
@@ -822,6 +824,36 @@ function playChime(step) {
     oscillator.start(now + delay);
     oscillator.stop(now + delay + 0.55);
   });
+}
+
+// 一覧や別のページへ移る・画面が裏に回るときは、風とレールの音、予約済みのチャイムを止めて AudioContext を休ませる。
+// 出口（master）を作り直して古い音を切り離すので、戻ったときに昔の音がまとめて鳴らない。何回呼んでも安全。
+function sleepAudio() {
+  if (audioAway) return;
+  audioAway = true;
+  if (!audio) return;
+  const { context } = audio, now = context.currentTime;
+  for (const gain of [audio.windGain, audio.rumbleGain]) {
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setValueAtTime(0, now);
+    gain.disconnect();
+  }
+  audio.master.disconnect();
+  audio.master = context.createGain();
+  audio.master.gain.value = 0;
+  audio.master.connect(context.destination);
+  audio.windGain.connect(audio.master);
+  audio.rumbleGain.connect(audio.master);
+  if (context.state !== 'closed') context.suspend().catch(() => {});
+}
+
+function wakeAudio() {
+  if (!audioAway) return;
+  audioAway = false;
+  if (!audio) return;
+  // 風とレールの音は、次のフレームで今の走行状態（一時停止中なら無音）に合わせ直される
+  audio.master.gain.setValueAtTime(muted ? 0 : rideState === 'ended' ? 0.04 : 0.2, audio.context.currentTime);
+  if (audio.context.state !== 'running') audio.context.resume().catch(() => {});
 }
 
 function toggleSound() {
@@ -855,7 +887,12 @@ ui.speedButton.addEventListener('click', cycleSpeed);
 window.addEventListener('resize', onResize, { passive: true });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && rideState === 'riding') togglePause();
+  if (document.hidden) sleepAudio(); else wakeAudio();
 });
+window.addEventListener('pagehide', sleepAudio);
+window.addEventListener('pageshow', () => { if (!document.hidden) wakeAudio(); });
+// iOS は戻ったときの自動再開を断ることがあるので、次にさわったときにも再開する
+window.addEventListener('pointerdown', () => { if (audio && !audioAway && audio.context.state !== 'running' && rideState !== 'paused') audio.context.resume().catch(() => {}); }, { capture: true });
 document.addEventListener('contextmenu', (event) => event.preventDefault());
 document.addEventListener('touchmove', (event) => event.preventDefault(), { passive: false });
 

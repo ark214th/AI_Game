@@ -1520,10 +1520,13 @@ $('startBtn').addEventListener('click', () => {
 if (hadSave) $('startBtn').textContent = 'つづきから';
 
 setInterval(() => { if (mode !== 'title') persist(); }, 5000);
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { if (mode !== 'title') persist(); snd.stopBgm(); }
-  else if (mode !== 'title') { snd.unlock(); snd.startBgm(); }
-});
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode !== 'title') persist(); });
+// ほかの ページへ うつる／がめんが うらに まわる ときは おとを ぜんぶ とめる。もどったら 1かい だけ さいかい する
+const leaveSound = () => snd.sleep();
+const backSound = () => { if (!document.hidden) snd.wake(); };
+document.addEventListener('visibilitychange', () => (document.hidden ? leaveSound() : backSound()));
+window.addEventListener('pagehide', leaveSound);
+window.addEventListener('pageshow', backSound);
 window.addEventListener('pagehide', () => { if (mode !== 'title') persist(); });
 
 // ---------- ループ ----------

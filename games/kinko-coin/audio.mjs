@@ -6,15 +6,12 @@ export class Sound {
   constructor() { this.on = true; this.musicOn = true; this.ctx = null; this.bgm = false; this.fever = false; this.last = {}; this.step = 0; }
 
   unlock() {
+    if (this.asleep) return;
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       this.ctx = new AC();
-      this.master = this.ctx.createGain(); this.master.gain.value = this.on ? 0.6 : 0;
-      const comp = this.ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6;
-      this.master.connect(comp); comp.connect(this.ctx.destination);
-      this.sfx = this.ctx.createGain(); this.sfx.gain.value = 0.8; this.sfx.connect(this.master);
-      this.music = this.ctx.createGain(); this.music.gain.value = this.musicOn ? 0.17 : 0; this.music.connect(this.master);
+      this.buses();
       const len = this.ctx.sampleRate * 0.6;
       this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const d = this.noise.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
@@ -24,10 +21,40 @@ export class Sound {
   }
 
   setOn(on) { this.on = on; if (this.master) this.master.gain.setTargetAtTime(on ? 0.6 : 0, this.ctx.currentTime, 0.03); }
+
+  buses() {
+    this.master = this.ctx.createGain(); this.master.gain.value = this.on ? 0.6 : 0;
+    const comp = this.ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6;
+    this.master.connect(comp); comp.connect(this.ctx.destination);
+    this.sfx = this.ctx.createGain(); this.sfx.gain.value = 0.8; this.sfx.connect(this.master);
+    this.music = this.ctx.createGain(); this.music.gain.value = this.musicOn ? 0.17 : 0; this.music.connect(this.master);
+  }
+
+  // ---------- ほかの ページや がめんへ はなれた とき／もどった とき ----------
+  // はなれる とき：タイマーを とめ、おとの とおりみちを つくりなおして よやく ずみの おとを きりはなし、AudioContext を やすませる。
+  // （やすませる だけだと、もどった とき むかしの おとが まとめて なって しまう）なんかい よんでも だいじょうぶ。
+  sleep() {
+    if (this.asleep) return;
+    this.asleep = true;
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    if (!this.ctx) return;
+    this.master.disconnect();
+    this.buses();
+    if (this.ctx.state !== 'closed') this.ctx.suspend().catch(() => {});
+  }
+  wake() {
+    if (!this.asleep) return;
+    this.asleep = false;
+    if (!this.ctx) return;
+    this.next = this.ctx.currentTime + 0.1;
+    if (this.bgm && !this.timer) this.timer = setInterval(() => this.schedule(), 50);
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+  }
+
   setMusic(on) { this.musicOn = on; if (this.music) this.music.gain.setTargetAtTime(on ? 0.17 : 0, this.ctx.currentTime, 0.05); }
 
   tone(freq, dur, { type = 'sine', vol = 0.3, slide = 0, at = 0, dest = this.sfx, attack = 0.004 } = {}) {
-    if (!this.ctx) return;
+    if (!this.ctx || this.asleep) return;
     const t = this.ctx.currentTime + at;
     const o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(freq, t);
@@ -42,7 +69,7 @@ export class Sound {
     o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.03);
   }
   hiss(dur, freq, vol, at = 0, q = 1.2, type = 'bandpass', dest = this.sfx) {
-    if (!this.ctx) return;
+    if (!this.ctx || this.asleep) return;
     const t = this.ctx.currentTime + at;
     const s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
     s.buffer = this.noise; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q;
@@ -51,7 +78,7 @@ export class Sound {
   }
 
   play(type, arg = 0, gap = 0) {
-    if (!this.ctx || !this.on) return;
+    if (!this.ctx || !this.on || this.asleep) return;
     const now = this.ctx.currentTime;
     if (gap && this.last[type] && now - this.last[type] < gap) return;
     this.last[type] = now;
@@ -106,7 +133,7 @@ export class Sound {
   startBgm() {
     if (!this.ctx || this.bgm) return;
     this.bgm = true; this.next = this.ctx.currentTime + 0.1; this.step = 0;
-    if (!this.timer) this.timer = setInterval(() => this.schedule(), 50);
+    if (!this.timer && !this.asleep) this.timer = setInterval(() => this.schedule(), 50);
   }
   stopBgm() { this.bgm = false; }
   schedule() {

@@ -67,6 +67,12 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => inp.keys.delete(e.key));
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.scr === 'play') setPause(true); });
+// ほかの ページへ うつる／がめんが うらに まわる ときは おとを ぜんぶ とめる。もどったら 1かい だけ さいかい する
+const leaveSound = () => sound.sleep();
+const backSound = () => { if (!document.hidden) sound.wake(); };
+document.addEventListener('visibilitychange', () => (document.hidden ? leaveSound() : backSound()));
+window.addEventListener('pagehide', leaveSound);
+window.addEventListener('pageshow', backSound);
 const keyAxis = () => ({ x: (inp.keys.has('ArrowRight') || inp.keys.has('d') ? 1 : 0) - (inp.keys.has('ArrowLeft') || inp.keys.has('a') ? 1 : 0), y: (inp.keys.has('ArrowDown') || inp.keys.has('s') ? 1 : 0) - (inp.keys.has('ArrowUp') || inp.keys.has('w') ? 1 : 0) });
 
 // ---------- えんしゅつ ----------

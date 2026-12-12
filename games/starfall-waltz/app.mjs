@@ -234,6 +234,12 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { keys.clear(); pause(); } });
+// 一覧や別のページへ移る・画面が裏に回るときは、どの画面でも音を止める（音楽室やタイトルも）。戻ったら1回だけ再開する
+const leaveSound = () => sound.sleep();
+const backSound = () => { if (!document.hidden) sound.wake(); };
+document.addEventListener('visibilitychange', () => (document.hidden ? leaveSound() : backSound()));
+window.addEventListener('pagehide', leaveSound);
+window.addEventListener('pageshow', backSound);
 
 function menuKey(e) {
   if (e.repeat && !e.code.startsWith('Arrow')) return;

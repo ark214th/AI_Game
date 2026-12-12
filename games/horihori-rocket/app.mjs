@@ -785,7 +785,13 @@ $('playBtn').addEventListener('click', () => {
   cam.x = p.x; cam.y = p.y;
   if (fresh || save.stats.dug === 0) popup('🚀', 'ロケットを つくって うちゅうへ いこう！', '地面を ほって こうせきを あつめ、ホッパーで 売って お金に しよう。');
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { persist(); snd.stopBgm(); } else if (mode !== 'title' && mode !== 'launch') snd.startBgm(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
+// ほかの ページへ うつる／がめんが うらに まわる ときは おとを ぜんぶ とめる。もどったら 1かい だけ さいかい する
+const leaveSound = () => snd.sleep();
+const backSound = () => { if (!document.hidden) snd.wake(); };
+document.addEventListener('visibilitychange', () => (document.hidden ? leaveSound() : backSound()));
+window.addEventListener('pagehide', leaveSound);
+window.addEventListener('pageshow', backSound);
 window.addEventListener('pagehide', persist);
 cam.x = p.x; cam.y = -3;
 $('loading').hidden = true;

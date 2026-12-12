@@ -4,13 +4,12 @@ export class Sound {
 
   // iOS では画面タッチの中で呼ぶ必要がある
   unlock() {
+    if (this.asleep) return;
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       this.ctx = new AC();
-      this.master = this.ctx.createGain(); this.master.gain.value = this.on ? 0.55 : 0; this.master.connect(this.ctx.destination);
-      this.sfx = this.ctx.createGain(); this.sfx.gain.value = 0.9; this.sfx.connect(this.master);
-      this.music = this.ctx.createGain(); this.music.gain.value = 0.28; this.music.connect(this.master);
+      this.buses();
       // 無音を一度鳴らして iOS の音を有効にする
       const b = this.ctx.createBuffer(1, 1, 22050), s = this.ctx.createBufferSource(); s.buffer = b; s.connect(this.ctx.destination); s.start(0);
     }
@@ -19,8 +18,36 @@ export class Sound {
 
   setOn(on) { this.on = on; if (this.master) this.master.gain.setTargetAtTime(on ? 0.55 : 0, this.ctx.currentTime, 0.02); }
 
-  tone(freq, dur, { type = 'sine', vol = 0.3, slide = 0, at = 0, dest = this.sfx, attack = 0.005 } = {}) {
+  buses() {
+    this.master = this.ctx.createGain(); this.master.gain.value = this.on ? 0.55 : 0; this.master.connect(this.ctx.destination);
+    this.sfx = this.ctx.createGain(); this.sfx.gain.value = 0.9; this.sfx.connect(this.master);
+    this.music = this.ctx.createGain(); this.music.gain.value = 0.28; this.music.connect(this.master);
+  }
+
+  // ---------- ほかの ページや がめんへ はなれた とき／もどった とき ----------
+  // はなれる とき：タイマーを とめ、おとの とおりみちを つくりなおして よやく ずみの おとを きりはなし、AudioContext を やすませる。
+  // （やすませる だけだと、もどった とき むかしの おとが まとめて なって しまう）なんかい よんでも だいじょうぶ。
+  sleep() {
+    if (this.asleep) return;
+    this.asleep = true;
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
     if (!this.ctx) return;
+    this.master.disconnect();
+    this.buses();
+    if (this.ctx.state !== 'closed') this.ctx.suspend().catch(() => {});
+  }
+  wake() {
+    if (!this.asleep) return;
+    this.asleep = false;
+    if (!this.ctx) return;
+    this.nextNote = this.ctx.currentTime + 0.1;
+    if (this.bgmOn && !this.timer) this.timer = setInterval(() => this.schedule(), 50);
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+  }
+
+
+  tone(freq, dur, { type = 'sine', vol = 0.3, slide = 0, at = 0, dest = this.sfx, attack = 0.005 } = {}) {
+    if (!this.ctx || this.asleep) return;
     const t = this.ctx.currentTime + at;
     const o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(freq, t);
@@ -30,7 +57,7 @@ export class Sound {
   }
 
   play(type, e = {}) {
-    if (!this.ctx || !this.on) return;
+    if (!this.ctx || !this.on || this.asleep) return;
     switch (type) {
       case 'jump': this.tone(420, 0.16, { type: 'triangle', vol: 0.25, slide: 2.1 }); break;
       case 'star': { const n = [1319, 1568, 1760, 2093][Math.floor(Math.random() * 4)]; this.tone(n, 0.18, { type: 'sine', vol: 0.16 }); this.tone(n * 1.5, 0.12, { type: 'sine', vol: 0.06, at: 0.04 }); break; }
@@ -75,7 +102,7 @@ export class Sound {
     this.track = SONGS[track] || SONGS.nohara;
     this.bgmOn = true;
     this.nextNote = this.ctx.currentTime + 0.1; this.step = 0;
-    if (!this.timer) this.timer = setInterval(() => this.schedule(), 50);
+    if (!this.timer && !this.asleep) this.timer = setInterval(() => this.schedule(), 50);
   }
   stopBgm() { this.bgmOn = false; }
 

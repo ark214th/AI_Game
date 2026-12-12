@@ -311,6 +311,12 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { if (KEYMAP[e.code]) { keys[KEYMAP[e.code]] = false; paintButtons(); } });
 addEventListener('blur', () => { keys.left = keys.right = keys.jump = false; touches.clear(); syncTouches(); if (mode === 'play') show('pause'); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') show('pause'); });
+// ほかの ページへ うつる／がめんが うらに まわる ときは おとを ぜんぶ とめる。もどったら 1かい だけ さいかい する
+const leaveSound = () => sound.sleep();
+const backSound = () => { if (!document.hidden) sound.wake(); };
+document.addEventListener('visibilitychange', () => (document.hidden ? leaveSound() : backSound()));
+window.addEventListener('pagehide', leaveSound);
+window.addEventListener('pageshow', backSound);
 document.addEventListener('gesturestart', e => e.preventDefault());
 document.addEventListener('dblclick', e => e.preventDefault());
 addEventListener('resize', () => view.resize());

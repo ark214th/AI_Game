@@ -16,6 +16,7 @@ export class Sound {
   }
   // 最初のタップやキー入力で呼ぶ。ctx を渡すとその場で組み立てる（オフライン書き出し・検証用）
   init(ctx) {
+    if (this.away) return;
     if (this.ctx) { this.unlock(); return; }
     const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
     const c = this.ctx = ctx || (AC ? new AC({latencyHint: 'interactive'}) : null); if (!c) return;
@@ -58,7 +59,7 @@ export class Sound {
   }
   // iOS Safari は 'suspended' のほか 'interrupted' にもなり、タップの操作中に鳴らさないと解除されない
   unlock() {
-    const c = this.ctx; if (!c || this.paused || this.offline) return;
+    const c = this.ctx; if (!c || this.paused || this.away || this.offline) return;
     if (c.state !== 'running') c.resume().catch(() => {});
     if (!this.unlocked) {
       this.unlocked = true;
@@ -69,7 +70,27 @@ export class Sound {
   setMusic(v) { this.musicVol = v; if (this.ctx) this.musicBus.gain.setTargetAtTime(v * .62, this.ctx.currentTime, .05); }
   setSfx(v) { this.sfxVol = v; if (this.ctx) this.sfxBus.gain.setTargetAtTime(v, this.ctx.currentTime, .05); }
   pause() { this.paused = true; if (this.ctx) this.ctx.suspend().catch(() => {}); }
-  resume() { this.paused = false; if (this.ctx) this.ctx.resume().catch(() => {}); }
+  resume() { this.paused = false; if (this.ctx && !this.away) this.ctx.resume().catch(() => {}); }
+
+  // ---------- 一覧や別のページへ移る・画面が裏に回るとき／戻ったとき ----------
+  // 曲は AudioContext の時計ごと止めるので、戻ると続きから鳴る。予約済みの効果音は出口ごと切り離し、
+  // 戻った瞬間に古い効果音がまとめて鳴らないようにする。何回呼んでも安全。一時停止（paused）とは別に扱う。
+  sleep() {
+    if (this.away) return;
+    this.away = true;
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    const c = this.ctx; if (!c) return;
+    this.sfxBus.disconnect(); this.sfxBus = c.createGain(); this.sfxBus.gain.value = this.sfxVol; this.sfxBus.connect(this.master);
+    this.sfxRev.disconnect(); this.sfxRev = c.createGain(); this.sfxRev.gain.value = .3; this.sfxRev.connect(this.reverb);
+    if (c.state !== 'closed') c.suspend().catch(() => {});
+  }
+  wake() {
+    if (!this.away) return;
+    this.away = false;
+    const c = this.ctx; if (!c) return;
+    if (!this.timer && !this.offline) this.timer = setInterval(() => this.pump(), 25);
+    if (!this.paused) c.resume().catch(() => {});
+  }
 
   // ---------- 音色のもと ----------
   buildWaves() {

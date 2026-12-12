@@ -9,6 +9,7 @@ export class Sound {
     this.ctx = null; this.track = null; this.seq = null; this.last = {}; this.pulses = []; this.bar = 0;
   }
   init() {
+    if (this.away) return;
     if (this.ctx) { this.unlock(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const c = this.ctx = new AC();
@@ -34,7 +35,7 @@ export class Sound {
   // iOS Safari は 'suspended' のほか 'interrupted' にもなり、タップの操作中に鳴らさないと解除されない。
   // 操作のたびに running 以外なら再開し、無音を1つ鳴らして確実に解除する
   unlock() {
-    const c = this.ctx; if (!c || this.paused) return;
+    const c = this.ctx; if (!c || this.paused || this.away) return;
     if (c.state !== 'running') c.resume().catch(() => {});
     if (!this.unlocked) {
       this.unlocked = true;
@@ -45,7 +46,27 @@ export class Sound {
   setMusic(v) { this.musicVol = v; if (this.ctx) this.musicBus.gain.setTargetAtTime(v * .55, this.ctx.currentTime, .05); }
   setSfx(v) { this.sfxVol = v; if (this.ctx) this.sfxBus.gain.setTargetAtTime(v, this.ctx.currentTime, .05); }
   pause() { this.paused = true; if (this.ctx) this.ctx.suspend().catch(() => {}); }
-  resume() { this.paused = false; if (this.ctx) this.ctx.resume().catch(() => {}); }
+  resume() { this.paused = false; if (this.ctx && !this.away) this.ctx.resume().catch(() => {}); }
+
+  // ---------- 一覧や別のページへ移る・画面が裏に回るとき／戻ったとき ----------
+  // 曲は AudioContext の時計ごと止めるので、戻ると続きから鳴る。予約済みの効果音は出口ごと切り離し、
+  // 戻った瞬間に古い効果音がまとめて鳴らないようにする。何回呼んでも安全。一時停止（paused）とは別に扱う。
+  sleep() {
+    if (this.away) return;
+    this.away = true;
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    const c = this.ctx; if (!c) return;
+    this.sfxBus.disconnect(); this.sfxBus = c.createGain(); this.sfxBus.gain.value = this.sfxVol; this.sfxBus.connect(this.master);
+    this.sfxRev.disconnect(); this.sfxRev = c.createGain(); this.sfxRev.gain.value = .25; this.sfxRev.connect(this.reverb);
+    if (c.state !== 'closed') c.suspend().catch(() => {});
+  }
+  wake() {
+    if (!this.away) return;
+    this.away = false;
+    const c = this.ctx; if (!c) return;
+    if (!this.timer) this.timer = setInterval(() => this.pump(), 25);
+    if (!this.paused) c.resume().catch(() => {});
+  }
 
   // ---------- 音楽 ----------
   play(id) {
