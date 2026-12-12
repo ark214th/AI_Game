@@ -16,8 +16,16 @@ export function atEdge(x, width) {
   return x <= 24 || x >= width - 24;
 }
 
+function canBlockTouch(event) {
+  return event.cancelable && !event.target.closest?.('a,button,input,textarea,select,[contenteditable]');
+}
+
+export function preventGameScroll(event) {
+  if (canBlockTouch(event)) event.preventDefault();
+}
+
 export function protectEdges(event, width) {
-  if (!event.cancelable || event.target.closest?.('a,button,input,textarea,select,[contenteditable]')) return;
+  if (!canBlockTouch(event)) return;
   for (const touch of Array.from(event.changedTouches)) {
     if (atEdge(touch.clientX, width)) {
       event.preventDefault();

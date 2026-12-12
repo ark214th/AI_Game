@@ -1,6 +1,6 @@
 import {around,paintTurn,turn,turning,ripple} from './effects.mjs';
 import {unit,out,jump,spring,smooth} from './motion.mjs';
-import {atEdge,protectEdges,soundBus} from './lifecycle.mjs';
+import {atEdge,protectEdges,preventGameScroll,soundBus} from './lifecycle.mjs';
 import {fit,W,H,c,canvas,box,oval,txt,ink,red,mint,gold,ivory,S,C,time,t,spark,dot,line,heart,colors,path} from './art.mjs';
 const key='punyu-christmas-v1';
 export const fresh=()=>({scene:'intro',i:0,wear:0,orders:[],gifts:[],sent:[],seen:[],scores:[],sound:true,invite:[],tree:[],cake:[],globe:[],decor:{},bonus:[],stars:0});
@@ -97,6 +97,8 @@ function pos(e){
 }
 // Cover the margins around the playfield as well, without modifying history.
 document.body.addEventListener('touchstart',event=>protectEdges(event,window.innerWidth),{passive:false});
+// Stop iOS page bounce while Pointer Events continue to drive holds and drags.
+document.body.addEventListener('touchmove',preventGameScroll,{passive:false});
 canvas.ondragstart=()=>false;
 canvas.onpointerdown=e=>{
  e.preventDefault();

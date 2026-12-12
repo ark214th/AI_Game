@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { measure, protectEdges, soundBus } from './lifecycle.mjs';
+import { measure, protectEdges, preventGameScroll, soundBus } from './lifecycle.mjs';
 
 test('rotations preserve aspect ratio and keep all corners inside the safe area', () => {
   for (const [w,h] of [[1024,768],[768,1024],[1600,740],[740,1600],[1024,768]]) {
@@ -26,6 +26,21 @@ test('only cancelable edge gestures on the game are prevented', () => {
   assert.ok(!prevented([1],true));
   assert.ok(!prevented([1],false,false));
   assert.ok(!prevented([50,970]));
+});
+
+test('block page movement across the playfield and margins, but leave controls alone', () => {
+  function prevented(tag, cancelable=true) {
+    const target = {closest: selectors => selectors.split(',').includes(tag)};
+    let result = false;
+    preventGameScroll({target, cancelable, preventDefault(){ result=true }});
+    return result;
+  }
+  assert.ok(prevented('canvas'));
+  assert.ok(prevented('body'));
+  assert.ok(!prevented('canvas', false));
+  for (const tag of ['a','button','input','textarea','select','[contenteditable]']) {
+    assert.ok(!prevented(tag));
+  }
 });
 
 test('leaving twice disconnects playing and future notes once, and blocks new notes until a fresh start', () => {
