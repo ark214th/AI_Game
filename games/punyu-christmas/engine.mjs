@@ -1,4 +1,5 @@
-import {W,H,c,canvas,box,oval,txt,ink,red,mint,gold,ivory,S,C,time,t,spark,dot,line,heart,colors,path} from './art.mjs';
+import {atEdge,protectEdges,soundBus} from './lifecycle.mjs';
+import {fit,W,H,c,canvas,box,oval,txt,ink,red,mint,gold,ivory,S,C,time,t,spark,dot,line,heart,colors,path} from './art.mjs';
 const key='punyu-christmas-v1';
 export const fresh=()=>({scene:'intro',i:0,wear:0,orders:[],gifts:[],sent:[],seen:[],scores:[],sound:true,invite:[],tree:[],cake:[],globe:[],decor:{},bonus:[],stars:0});
 export let save=fresh(), mode='title', v={},dt=0, age=0, modal='',registered={},started=false;
@@ -41,19 +42,26 @@ export function dots(n,max,x,y){
 }
 export let drag=null;
 export function stroke(move,up){drag={move,up}}
-let audio,step=0,next=0;
+const bus=soundBus(()=>new (window.AudioContext||window.webkitAudioContext)());
+let step=0,next=0,portrait=false,away=false;
+const blocked=()=>portrait||away||document.hidden;
+function silence(){
+ bus.stop();next=0
+}
 const song=[76,0,76,79,81,0,79,76,74,0,71,74,76,0,0,0,72,0,72,76,79,0,76,72,71,0,69,71,72,0,0,0,77,0,77,81,84,83,81,79,76,0,79,76,74,0,0,0,72,74,76,79,81,79,76,74,72,0,67,0,72,0,0,0];
 export function tone(m,d=.36,a=.06,delay=0){
- if(!audio||!save.sound||!m)return;
+ const audio=bus.active;
+ if(blocked()||!audio||!save.sound||!m)return;
  const st=audio.currentTime+delay;
  for(let j=1;j<=2;j++){
  const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=j*440*2**((m-69)/12);
  g.gain.setValueAtTime(.0001,st);g.gain.exponentialRampToValueAtTime(a/(j*j),st+.015);g.gain.exponentialRampToValueAtTime(.0001,st+d);
- o.connect(g);g.connect(audio.destination);o.start(st);o.stop(st+d+.02)
+ bus.note(o,g,st,st+d+.02)
  }
 }
 function music(){
- if(!audio||!save.sound||modal||audio.currentTime<next)return;
+ const audio=bus.active;
+ if(blocked()||!audio||!save.sound||modal||audio.currentTime<next)return;
  let night=['stealth','globe','end'].includes(mode);
  let pulse=night?.39:mode==='dance'?.18:.255;
  next=audio.currentTime+pulse;
@@ -69,27 +77,73 @@ export function pop(x,y,n=13,h=false){
 function pos(e){
  const b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*W/b.width,(e.clientY-b.top)*H/b.height]
 }
+// Cover the margins around the playfield as well, without modifying history.
+document.body.addEventListener('touchstart',event=>protectEdges(event,window.innerWidth),{passive:false});
+canvas.ondragstart=()=>false;
 canvas.onpointerdown=e=>{
- e.preventDefault();if(pointer!==null||dirty)return;
+ e.preventDefault();
+ if(blocked()||pointer!==null||dirty||e.isPrimary===false||e.button!==0)return;
+ if(e.pointerType==='touch'&&atEdge(e.clientX,window.innerWidth))return;
  pointer=e.pointerId;canvas.setPointerCapture(pointer);
- try{audio??=new (window.AudioContext||window.webkitAudioContext)();if(audio.state!=='running')audio.resume()}catch{}
+ if(save.sound)bus.start();
  const [x,y]=pos(e);
  for(let j=hits.length-1;j>=0;j--){const o=hits[j];if(x>=o.x&&y>=o.y&&x<=o.x+o.w&&y<=o.y+o.h){
  o.fn(x,y);if(!drag)tone(74,.13,.025);break}}
 };
 canvas.onpointermove=e=>{if(pointer===e.pointerId&&drag)drag.move?.(...pos(e))};
 function release(e){if(pointer!==e.pointerId)return;pointer=null;let d=drag;drag=null;d?.up?.(...pos(e));persist()}
-canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=release;
+function cancelPointer(e){
+ if(e && pointer!==e.pointerId)return;
+ const id=pointer;
+ pointer=null;drag=null;
+ if(mode==='craft')v.dist=0;
+ if(id!==null&&canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
+ if(id!==null)persist()
+}
+canvas.onpointerup=release;
+canvas.onpointercancel=canvas.onlostpointercapture=cancelPointer;
 canvas.oncontextmenu=e=>e.preventDefault();
-window.addEventListener('pagehide',persist);
-document.addEventListener('visibilitychange',()=>{
- if(!document.hidden)return;
- drag=null;pointer=null;persist();audio?.suspend();if(mode==='flight'||mode==='stealth')pause()
-});
+// Treat cancellation as interruption, never as a completed tap or brush stroke.
+function freeze(){
+ cancelPointer();silence();persist();
+ if(!modal&&(mode==='flight'||mode==='stealth'))pause()
+}
+function layout(){
+ const wasPortrait=portrait;
+ portrait=fit();
+ if(portrait&&!wasPortrait)freeze()
+}
+let settle=0;
+function resize(){
+ cancelPointer();dirty=true;
+ layout();
+ // Safari can report the previous safe area during the first rotation event.
+ clearTimeout(settle);
+ settle=setTimeout(layout,250)
+}
+function leave(){
+ away=true;
+ clearTimeout(settle);
+ freeze()
+}
+function restore(){
+ if(document.hidden)return;
+ away=false;last=0;resize();
+ // The next deliberate tap resumes audio, subject to the saved mute setting.
+}
+window.addEventListener('resize',resize);
+window.visualViewport?.addEventListener('resize',resize);
+window.addEventListener('orientationchange',resize);
+window.addEventListener('pagehide',leave);
+window.addEventListener('pageshow',restore);
+document.addEventListener('visibilitychange',()=>document.hidden?leave():restore());
+function returnToLibrary(){
+ leave();location.assign('../../')
+}
 export function soundButton(){
  const x=1140,y=56;dot(x,y,34,ivory,'white',4);txt('♫',x,y-2,36,mint);
  if(!save.sound)line(x-19,y-21,x+19,y+21,red,5);
- region(x,y,42,()=>{save.sound=!save.sound;persist()})
+ region(x,y,42,()=>{save.sound=!save.sound;if(save.sound)bus.start();else silence();persist()})
 }
 function menu(){
  const x=60,y=55;
@@ -97,7 +151,7 @@ function menu(){
  for(let i=-1;i<=1;i++)line(x-14,y+i*10,x+14,y+i*10,ink,5);
  region(x,y,43,()=>pause());soundButton();
  if(!modal)return;
- hits=[];box(0,0,W,H,0,'#151b46a6');panel(270,190,660,445);
+ hits=[];box(0,0,W,H,0,'#151b46a6');panel(270,190,660,modal==='reset'?445:480);
  if(modal==='reset'){
  txt('はじめから あそぶ？',600,273,38);txt('いまの おはなしと さくひんは きえるよ',600,354,26);
  button('やめる',449,505,220,()=>pause(),mint);button('けして はじめる',734,505,284,restart)
@@ -106,12 +160,14 @@ function menu(){
  txt(warning?'ほぞんが できないよ':'ここまでの おはなしを ほぞんしたよ',600,313,23);
  button('つづける',600,395,330,()=>pause(''),mint);
  button('タイトルへ',445,509,253,()=>go('title'),gold);
+ button('ゲームいちらんへ',600,606,337,returnToLibrary,'#455781',62,26);
  button(save.clear?'あそびばへ':'はじめから',750,509,253,()=>save.clear?go('hub'):pause('reset'),save.clear?mint:'#986784');
  }
 }
 let last=0;
 function render(now){
- dt=Math.min(.05,(now-last)/1000);last=now;
+ if(blocked()){last=0;requestAnimationFrame(render);return}
+ dt=last?Math.min(.05,(now-last)/1000):0;last=now;
  if(modal)dt=0;time(t+dt);age+=dt;music();hits=[];dirty=false;
  c.save();registered[mode]();c.restore();
  for(let f of fx){f.x+=f.dx*dt;f.y+=f.dy*dt;f.dy+=530*dt;f.k-=dt;
@@ -122,4 +178,4 @@ function render(now){
  if(warning&&!modal)txt('ほぞん できません',1022,790,21,red,4);
  requestAnimationFrame(render)
 }
-export const run=()=>requestAnimationFrame(render);
+export function run(){layout();requestAnimationFrame(render)}

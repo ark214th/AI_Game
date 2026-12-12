@@ -1,3 +1,4 @@
+import {measure} from './lifecycle.mjs';
 // Coordinates are in picture-book units, with the origin at the top left.
 import {drawCreature,rr,star,heartPath,FONT} from '../fushigi-pet-hotel/draw.mjs';
 export const W=1200,H=820,pi=Math.PI, S=Math.sin,C=Math.cos,ink='#563345',red='#e93c52',mint='#168e85',gold='#ffd561',ivory='#fff9e8';
@@ -6,15 +7,24 @@ export const canvas=document.querySelector('canvas');
 export let c=canvas.getContext('2d'), t=0;
 export const time=v=>t=v;
 let cache,scale;
-function fit(){
- const el=document.body,b=getComputedStyle(el),w=el.clientWidth-parseFloat(b.paddingLeft)-parseFloat(b.paddingRight),h=el.clientHeight-parseFloat(b.paddingTop)-parseFloat(b.paddingBottom);
- let f=Math.min(w/W,h/H);
- canvas.style.width=W*f+'px';canvas.style.height=H*f+'px';
- scale=Math.max(1,Math.min(1.65,devicePixelRatio*f));
- canvas.width=Math.round(W*scale);canvas.height=Math.round(H*scale);init();cache=null
+export function fit(){
+ const el=document.body, b=getComputedStyle(el);
+ const safe={left:parseFloat(b.paddingLeft),right:parseFloat(b.paddingRight),
+             top:parseFloat(b.paddingTop),bottom:parseFloat(b.paddingBottom)};
+ const viewport=window.visualViewport;
+ const size=measure(viewport?.width || el.clientWidth,viewport?.height || el.clientHeight,safe,W,H);
+ el.classList.toggle('vertical',size.portrait);
+ if(size.portrait)return true;
+ canvas.style.cssText='left:'+size.left+'px;top:'+size.top+'px;width:'+size.width+'px;height:'+size.height+'px';
+ const ratio=Math.max(1,Math.min(1.65,devicePixelRatio*size.width/W));
+ if(ratio!==scale){
+  scale=ratio;
+  canvas.width=Math.round(W*scale);canvas.height=Math.round(H*scale);init();cache=null
+ }
+ return false
 }
 function init(){c.setTransform(scale,0,0,scale,0,0);c.lineCap=c.lineJoin='round'}
-window.addEventListener('resize',fit);fit();
+
 export function backdrop(key,draw){
  if(cache?.key!==key){
   const sheet=document.createElement('canvas'),prev=c;

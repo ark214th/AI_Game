@@ -8,12 +8,18 @@
 <meta name="theme-color" content="#142753">
 <title>ぷにゅと サンタの ひみつのクリスマス</title>
 <style>
-*{box-sizing:border-box;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none}
-body{position:fixed;inset:0;margin:0;background:radial-gradient(ellipse,#3d7292,#172953 80%);display:grid;place-items:center;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);overflow:hidden}
-canvas{display:block;cursor:pointer}
-aside{display:none;color:#fff6dc;text-align:center;font:bold 5vw sans-serif}
-@media(orientation:portrait){body{display:flex;flex-direction:column;justify-content:center;gap:5vh}aside{display:block}}
+html{background:#142753}
+html,body{overscroll-behavior-x:none;overflow:hidden}
+body,canvas,aside{box-sizing:border-box;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none}
+body{position:fixed;inset:0;margin:0;background:radial-gradient(ellipse,#3d7292,#172953 80%);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);overflow:hidden}
+canvas{position:absolute;display:block;cursor:pointer}
+img,canvas{-webkit-user-drag:none}
+button,a{touch-action:manipulation}
+aside{display:none;position:absolute;inset:0;place-content:center;justify-items:center;gap:1.4em;background:radial-gradient(ellipse,#305c87,#142753);color:#fff6dc;text-align:center;font:bold 5vw sans-serif}
+aside::before{content:"";width:26vw;height:17vw;border:1.4vw solid #ffdc82;border-radius:3vw;transform:rotate(-12deg);box-shadow:0 1vw #102a53}
+body.vertical aside{display:grid}
+
 </style></head>
 <body><canvas aria-label="ぷにゅと サンタの ひみつのクリスマス"></canvas>
-<aside>よこに むけると おおきく あそべるよ</aside>
+<aside role="status">よこに むけて あそんでね</aside>
 <script type="module" src="./game.mjs"></script></body></html>
