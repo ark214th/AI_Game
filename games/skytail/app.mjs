@@ -108,6 +108,8 @@ function help(){
   row('up','上スワイプかタップで赤い柵を飛ぶ','通常ランは Lv.3 から二段ジャンプもできます')+
   row('<div class="pic down">'+icon('up')+'</div>','下スワイプで紫のゲートをくぐる','ジャンプ中は急降下してスライディング')+
   row('bolt','ギリギリ回避でボーナス','当たる直前に飛ぶ・くぐる・木箱をよけると追加で２〜５枚。ぶつかるまで連続ボーナスが続きます')+
+  row('shield','青い盾は衝突を１回防ぐ','重ねて取ると８枚。金貨２枚の印は６秒間、地上のコインが２倍。大きな宝石は12枚！')+
+  row('wing','緑のジャンプ台に乗ろう','空中の宝石は１個３枚。動く木箱はコインの列へ。長い門は入口の直前で下スワイプ！')+
   row('mag','磁石でコインを引きよせる','コインでソラの能力を強化しよう')+
   '<small>キーボードは矢印キー・WASD、Space でジャンプ、Esc で一時停止。記録はこのブラウザに保存されます。</small>'+
   actions(btn('back','もどる'),btn('lesson','練習から走る',true)))
@@ -131,6 +133,7 @@ function result(){
    bar(lv===50?1:s.xp-need(lv),lv===50?1:need(lv+1)-need(lv))+
    '<small>ソラ Lv.'+lv+(lv<50?'　次まで '+fmt(need(lv+1)-s.xp)+' XP':'')+'</small>'+
    (gained.length?'<p class="note">'+gained.map(v=>v[1]).join(' ／ ')+' 解放！</p>':'')+
+   (d<1350?'<small>次の見どころ　'+[[225,'ジャンプ台'],[450,'動く木箱'],[900,'長い門'],[1350,'３連続アクション']].find(([m])=>d<m).join(' m 〜 ')+'</small>':'')+
    (r.dead?'<p>'+advice[r.cause]+'</p>':'')+
    actions(btn('home','ホーム'),btn('retry','もう一度 '+icon('go'),true))+
    actions(btn('perks','育成',false,false,s.up.some(n=>prices[n]<=s.cash)?'dot':''),btn('orders','おしごと',false,false,[0,1,2].some(i=>order(s,i).done)?'dot':'')),true,'home')
@@ -212,6 +215,9 @@ function events(){
     if(k==='letter'&&r.charge)message('手紙 '+r.charge+' / 3',.78)
     if(k==='launch')message('空へ！　金の輪をねらおう',1.08)
     if(k==='ring')message(r.combo+' 連続　+'+Math.min(10,r.combo+2),.55)
+    const notes={guard:'盾を装備！',saved:'盾でガード！',rich:'コイン２倍！',gem:'宝石 ＋12',pad:'大ジャンプ！'}
+    if(notes[k]){message(k==='guard'&&o?.duplicate?'盾のボーナス ＋8':notes[k],.79);sound(k==='pad'?'jump':'letter')}
+    if(k==='ruby')sound('star')
     if(k==='mag')message('コイン磁石！',.84)
   }
   r.events.length=0
@@ -220,9 +226,9 @@ function set(id,html){if($(id).data!==html){$(id).innerHTML=html;$(id).data=html
 function hud(){
   const d=Math.floor(r.d)
   set('distanceN',fmt(d));set('money',fmt(r.coins));set('zone',(r.daily?'挑戦・':'')+zones[zone(d)])
-  set('hearts',icon('heart').repeat(r.hp)+(r.inv?icon('shield'):''))
+  set('hearts',icon('heart').repeat(r.hp)+(r.inv||r.guard?icon('shield'):''))
   set('post',icon('mail').repeat(r.charge)+icon('mail').replace('ic mail','ic mail empty').repeat(3-r.charge))
-  set('power',r.flight?'<span>'+icon('wing')+Math.ceil(r.flight)+' 秒</span>':r.mag?'<span>'+icon('mag')+Math.ceil(r.mag)+' 秒</span>':'')
+  set('power',(r.rich&&!r.flight?'<span>×2 '+Math.ceil(r.rich)+'秒</span>':'')+(r.flight?'<span>'+icon('wing')+Math.ceil(r.flight)+' 秒</span>':r.mag?'<span>'+icon('mag')+Math.ceil(r.mag)+' 秒</span>':''))
   const hint=r.hint
   $('hint').hidden=!hint
   if(hint)set('hint','<i class="'+hint+'">'+icon('up')+'</i>'+({up:'上スワイプかタップでジャンプ',down:'下スワイプでくぐろう',left:'左スワイプでよけよう'})[hint])
@@ -300,6 +306,12 @@ function frame(now){
   const old=zone(r.d)
   for(let left=dt;left>.000001;left-=1/100)r.tick(Math.min(.01,left))
   if(tip>0){tip-=dt;if(tip<=0)$('message').hidden=true}
+  const upcoming=r.objects.find(o=>o.feature&&o.d-r.d>0&&o.d-r.d<r.v*1.48)
+  if(upcoming&&!r.flight&&r.warned!==upcoming.d){
+    const note={spring:'緑の台で大ジャンプ！',cart:'動く木箱！ コインの道へ',tunnel:'長い門！ 直前で下へ',relay:'飛ぶ → くぐる → 飛ぶ'}[upcoming.feature]
+    if(note)message(note,1.04)
+    r.warned=upcoming.d
+  }
   if(zone(r.d)!==old)message(zones[zone(r.d)]+' へ！')
   music(r,zone(r.d));events();hud();view.draw(r,dt)
   if(r.dead){state='crash';hold=.52}

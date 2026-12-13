@@ -31,7 +31,7 @@ export class View{
   this.balloons=[red,teal,gold].map(c=>{const m=balloon(c);this.land.add(m);return m})
   const map=texture()
   this.pool={};this.templates={}
-  for(const k of ['J','S','X','coin','letter','ring','star','mag'])this.templates[k]=item(k)
+  for(const k of ['J','S','T','X','coin','letter','ring','star','mag','pad','ruby','rich','gem','guard'])this.templates[k]=item(k)
   this.flat=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,color:0x4e1d36,opacity:.52}))
   this.flat.rotation.x=-pi/2
   this.halo=new T.Sprite(new T.SpriteMaterial({map,transparent:true,depthWrite:false,color:0xffe52f,opacity:.46,blending:T.AdditiveBlending}))
@@ -108,14 +108,14 @@ export class View{
      let dz=o.d-d
      if(dz>99||dz< (o.k.length===1?-1.45:-2.6))continue
      if(r.flight&&o.d<r.airEnd-.12*r.airV&&o.k!=='ring'&&o.k!=='star'&&o.k.length>1)continue
-     const k=o.k,arr=this.pool[k]??=[],index=used[k]??0
+     const k=o.long?'T':o.k,arr=this.pool[k]??=[],index=used[k]??0
      used[k]=index+1
      if(!arr[index]){
        const m=this.templates[k].clone(),shade=this.flat.clone(),glow=this.halo.clone()
        this.land.add(m,shade,glow);arr.push({m,shade,glow})
      }
      const {m,shade,glow}=arr[index]
-     const ground=k.length===1,coin=k==='coin'||k==='star',special=k==='letter'||k==='mag'
+     const ground=k.length===1,coin=k==='coin'||k==='star',special=!ground&&!coin&&k!=='pad'&&k!=='ring'
      let x=o.x*lane+this.turn*Math.max(dz,0)**2,y=o.y+(special?.093*Math.sin(t*5):0)-.00125*Math.max(dz,0)**2
      if(r.mag&&k==='coin'&&dz<10){
        const a=clamp((10-dz)/6,0,1);x+=(r.x*lane-x)*a;y+=(r.y+.8-y)*a
@@ -123,15 +123,17 @@ export class View{
      m.visible=true
      const duck=ground&&r.inv&&dz<2.7||ground&&r.flight&&o.d<r.airEnd
      m.scale.y=duck?clamp((dz-.3)*.4,.009,1):1
-     m.position.set(o.x*lane,o.y+(special?.093*Math.sin(t*5):0),-dz)
+     m.scale.z=1
+     const drift=o.from===undefined?0:(o.from-o.x)*clamp((dz-13)/14,0,1)
+     m.position.set((o.x+drift)*lane,o.y+(special?.093*Math.sin(t*5):0),-dz+(o.long?1.5:0))
      if(r.mag&&k==='coin'&&dz<10)m.position.set(x,y,-dz)
      if(ground&&dz<0)m.scale.y*=Math.max(.01,1+dz*.89)
      m.rotation.y=coin?.87*Math.sin(t*4+o.d*.094):special?.24*Math.sin(t*4):0
      m.rotation.z=special?.14*Math.sin(t*4):0
      shade.visible=dz<34&&k!=='ring'&&k!=='star'
-     shade.position.set(x,.023-.00125*Math.max(dz,0)**2,-dz+.14)
+     shade.position.set(x+drift*lane,.023-.00125*Math.max(dz,0)**2,-dz+.14)
      shade.scale.set(ground?3.46:.95,ground?2.17:.76,1)
-     glow.visible=(!ground&&dz<49)
+     glow.visible=(k!=='pad'&&!ground&&dz<49)
      if(glow.visible){glow.position.set(x,y,-dz-.14);glow.scale.setScalar(special?3.1:k==='ring'?3:1.21)}
    }
    for(const k in this.pool)for(let j=used[k]||0;j<this.pool[k].length;j++){

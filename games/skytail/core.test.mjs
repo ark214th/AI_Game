@@ -100,3 +100,17 @@ test('last-second dodges pay only once per row and reset on impact',()=>{
   advance(r,2.4)
   assert.equal(r.hp,1);assert.equal(r.chain,0);assert.equal(r.maxChain,1)
 })
+test('distance unlocks, spaced deliveries and ground rewards',()=>{
+  const r=new Run(newSave(),47)
+  while(r.n<120)r.row()
+  const letters=r.objects.filter(o=>o.k==='letter')
+  assert.ok(letters.length>=15&&letters.length<=20)
+  for(const [k,d] of [['spring',225],['cart',450],['tunnel',900],['relay',1350]]){
+    const first=r.objects.find(o=>o.feature===k)
+    assert.ok(first.d>=d&&first.d<d+35)
+  }
+  r.take({k:'rich'});r.take({k:'coin'});r.take({k:'gem'})
+  assert.equal(r.coins,14)
+  r.take({k:'guard'});advance(r,3)
+  assert.equal(r.guard,false);assert.equal(r.hp,2)
+})

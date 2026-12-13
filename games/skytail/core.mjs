@@ -77,7 +77,7 @@ export class Run{
     this.charge=this.lv>=12?1:0;this.mag=this.lv>=8?8:0
     for(const k of ['d','t','x','target','jump','slide','y','inv','flight','air','landing','coins','letters','fly','clear','n','prev','stun','buffer','tilt'])this[k]=0
     this.next=38;this.v=14;this.objects=[];this.events=[];this.perfect=0;this.chain=0;this.maxChain=0;this.lastDodge=null
-    this.nextLetter=4;this.nextPower=8;this.combo=0
+    this.nextLetter=4;this.nextPower=5;this.powerIndex=0;this.guard=false;this.rich=0;this.specialAt=225;this.sequence=[];this.combo=0
     this.fill()
   }
   event(k,o){this.events.push({k,o})}
@@ -95,25 +95,49 @@ export class Run{
       let options=sets.filter(v=>v[route+1]!== 'X' && v!==this.last)
       layout=options[Math.floor(r()*options.length)]
     }
+    // Keep the gold line reachable even when a special set crosses a district boundary.
+    let feature=''
+    if(this.sequence.length)feature=this.sequence.shift()
+    else if(d>=this.specialAt){
+      const tier=Math.min(3,Math.floor(d/450))
+      const pool=['spring','cart','tunnel','relay'].slice(0,tier+1)
+      feature=this.tier!==tier?pool[tier]:pool.filter(k=>k!==this.previousFeature)[Math.floor(r()*Math.max(1,tier))]||'spring'
+      this.previousFeature=feature;this.tier=tier
+      this.specialAt=Math.min(d+78+r()*43,tier<3?(tier+1)*450:Infinity)
+      if(feature==='relay')this.sequence=['duck','leap']
+      if(feature==='cart'&&d+30<this.specialAt)this.sequence=['slalom']
+    }
+    if(feature){
+      const path=k=>[-1,0,1].map(x=>x===route?k:'X').join('')
+      if(feature==='spring')layout=['.JJ','J.J','JJ.'][route+1]
+      if(feature==='cart'||feature==='slalom'){
+        route=this.prev===0?(r()<.5?-1:1):0
+        layout=path('.')
+      }
+      if(feature==='tunnel'||feature==='duck')layout='SSS'
+      if(feature==='relay'||feature==='leap')layout='JJJ'
+    }
     this.last=layout
     for(let i=0;i<3;i++)if(layout[i]!=='.'){
-      const o=this.add(layout[i],i-1,d);o.tutorial=n<=3?n:0
+      const o=this.add(layout[i],i-1,d);o.tutorial=n<=3?n:0;o.feature=feature
+      if(feature==='cart'&&o.x===this.prev)o.from=route
+      if(feature==='tunnel')o.long=true
     }
-    const step=n<4?32:Math.max(21,30-d*.005)+(r()-.5)*3
+    const step=feature==='relay'||feature==='duck'?20:n<4?32:Math.max(21,30-d*.005)+(r()-.5)*3
     const trick=layout[route+1]
     // A stamped envelope sometimes tempts the player away from the plain coin line.
     const delivery=n===this.nextLetter
     let alt=route
     if(delivery){
-      this.nextLetter+=n===4?2:3+(r()<.4?1:0)
-      if(n>8&&trick==='.'){
+      this.nextLetter+=6+Math.floor(r()*3)
+      if(!feature&&n>8&&trick==='.'){
         const choice=[route-1,route+1].find(x=>Math.abs(x-this.prev)<=1&&['J','S'].includes(layout[x+1]))
         if(choice!==undefined)alt=choice
       }
     }
     if(delivery&&n===this.nextPower)this.nextPower++
     const power=n===this.nextPower
-    if(power)this.nextPower+=9+Math.floor(r()*4)
+    if(power)this.nextPower+=3+Math.floor(r()*2)
     const arc=(k,x)=>k==='J'?.72+1.67*Math.max(0,1-(x/7.6)**2):k==='S'?.43:.76
     if(n===1)for(let off=-30;off<-9;off+=3)this.add('coin',0,d+off,.76)
     for(let i=-3;i<=3;i++){
@@ -121,7 +145,11 @@ export class Run{
       this.add('coin',route,d+i*2.8,arc(trick,i*2.8))
     }
     if(delivery)this.add('letter',alt,d,arc(layout[alt+1],0))
-    if(power)this.add('mag',route,d,arc(trick,0))
+    if(power)this.add(['rich','mag','guard','gem','mag','rich','gem'][this.powerIndex++%7],route,d,arc(trick,0))
+    if(feature==='spring'){
+      this.add('pad',route,d-6,.08)
+      for(let i=-2;i<=2;i++)this.add('ruby',route,d+i*1.45,3.9-.24*i*i)
+    }
     this.next+=step;this.prev=route
   }
   fill(){while(this.next<this.d+116)this.row()}
@@ -133,7 +161,7 @@ export class Run{
     }else if(this.flight<=0){
       if(a==='up'){
         if(this.jump===0||this.lv>=3&&this.jumps===1){
-          this.base=this.y;this.jump=.001;this.jumps=this.y>0?2:1
+          this.spring=false;this.base=this.y;this.jump=.001;this.jumps=this.y>0?2:1
           this.slide=0;this.buffer=0;this.event(this.jumps===2?'double':'jump')
         }else if(this.jump>.57)this.buffer=.14
       }else if(a==='down'){
@@ -168,7 +196,13 @@ export class Run{
   take(o){
     o.gone=true
     switch(o.k){
-      case 'coin':case 'star':this.coins++;break
+      case 'coin':this.coins+=this.rich?2:1;break
+      case 'star':this.coins++;break
+      case 'rich':this.rich=6;break
+      case 'gem':this.coins+=12;break
+      case 'ruby':this.coins+=3;break
+      case 'guard':o.duplicate=this.guard;if(this.guard)this.coins+=8;this.guard=true;break
+      case 'pad':this.slide=this.buffer=0;this.jump=.001;this.base=0;this.jumps=1;this.spring=true;break
       case 'ring':this.combo++;this.coins+=Math.min(10,2+this.combo);break
       case 'mag':this.mag=7;break
       case 'letter':this.letters++;this.charge++;break
@@ -194,7 +228,7 @@ export class Run{
     this.d+=dt*this.v
     this.fill()
     if(this.guide&&this.d>105){this.guide=false;this.event('trained')}
-    this.inv=Math.max(0,this.inv-dt);this.mag=Math.max(0,this.mag-dt)
+    this.inv=Math.max(0,this.inv-dt);this.mag=Math.max(0,this.mag-dt);this.rich=Math.max(0,this.rich-dt)
     this.tilt+=(clamp((this.target-this.x)*2,-1,1)-this.tilt)*Math.min(1,dt*17)
     this.x+=clamp(this.target-this.x,-dt*6.7,dt*6.7)
     this.slide=Math.max(0,this.slide-dt);this.buffer=Math.max(0,this.buffer-dt)
@@ -206,7 +240,7 @@ export class Run{
       if(!this.flight){this.y=0;this.inv=Math.max(.85,this.inv);this.landing=.16;this.event('land')}
     }else if(this.jump){
       this.jump+=dt;const t=this.jump/.72
-      this.y=Math.max(0,this.base*(1-t)+7.5*t*(1-t))
+      this.y=Math.max(0,this.base*(1-t)+(this.spring?13:7.5)*t*(1-t))
       if(!this.y){
         this.jump=0;this.landing=.14;this.event('land')
         if(this.buffer)this.act('up')
@@ -217,7 +251,7 @@ export class Run{
       if(o.gone)continue
       const dz=o.d-this.d,dx=Math.abs(this.x-o.x)
       if(o.k.length===1){
-        if(dz>.54||dz<-.62||o.pass)continue
+        if(dz>(o.long?1.75:.54)||dz<(o.long?-1.75:-.62)||o.pass)continue
         if(dx>.54){
           if(o.k==='X'&&this.lastDodge?.x===o.x&&this.t-this.lastDodge.t<=.21){
             nearMiss=o;this.lastDodge=null
@@ -227,9 +261,11 @@ export class Run{
         if(this.inv||this.flight){o.pass=true;continue}
         const safe=o.k==='J'?this.y>.52:o.k==='S'?this.slide>0:false
         if(safe){
+          if(o.long&&dz> -1.45)continue
           o.pass=true;this.clear++;this.event('clear',o)
           if(o.k==='J'?this.jump<.218:this.t-this.crouched<.20)nearMiss=o
         }else if(!hurt){
+          if(this.guard){this.guard=false;this.inv=1.1;o.pass=true;this.event('saved');continue}
           hurt=true;this.hp--;this.chain=0;this.stun=.17;this.inv=1.6+.35*this.up[2];o.pass=true
           this.cause=o.k;this.event('hurt',o)
           if(this.hp<=0){this.dead=true;return}
@@ -238,7 +274,12 @@ export class Run{
         const air=o.k==='star'||o.k==='ring'
         if(air!==!!this.flight)continue
         const magnet=this.mag>0&&o.k==='coin'
+        if(o.k==='pad'){
+          if(Math.abs(dz)<.45&&dx<.53&&this.y<.25)this.take(o)
+          continue
+        }
         const range=(o.k==='ring'?.66:.48)*(1+.12*this.up[0])
+        if(this.spring&&this.jump&&Math.abs(dz)<1&&dx<range&&['mag','letter','rich','gem','guard','ruby'].includes(o.k)){this.take(o);continue}
         if(dz< (magnet?4:1.05)&&dz> -1.2&&(magnet||dx<range&&o.y>=this.y-.44&&o.y<this.y+1.98))this.take(o)
         else if(o.k==='ring'&&dz< -1.2&&!o.missed){o.missed=true;this.combo=0}
       }

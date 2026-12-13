@@ -99,6 +99,25 @@ export function item(k){
   }else if(k==='ring'){
     ring(g,0xff9314,0,0,0,1.05,.12,32);ring(g,0xfff75e,0,0,.08,1.03,.06,32)
     for(let i=0;i<4;i++)star(g,white,1.05*Math.sin(i*pi/2),1.05*Math.cos(i*pi/2),.15,.205)
+  }else if(k==='pad'){
+    box(g,blue,0,0,0,2,.12,1.85)
+    box(g,0x14edaa,0,.075,0,1.92,.07,1.76)
+    for(const i of sides)for(let j=-1;j<=1;j++)box(g,white,.31*i,.12,j*.48,.78,.04,.145).rotation.y=-i*.43
+  }else if(k==='guard'){
+    ball(g,0x0289eb,0,0,0,.51,.53,.22)
+    ring(g,0x9affff,0,0,.1,.5,.09)
+    for(const i of sides)box(g,white,.125*i,0,.24,.34,.125,.07).rotation.z=i*.82
+  }else if(k==='gem'||k==='ruby'){
+    const a=k==='gem'?.49:.29
+    cyl(g,0xf43893,0,-a*.27,0,.01,a*1.25,a*100,7)
+    cyl(g,0xff93cf,0,a*.59,0,a,a*.49,.59,7)
+    star(g,white,-a*.38,a*.48,a,.14)
+  }else if(k==='rich'){
+    for(const i of sides){
+      cyl(g,0xffae00,i*.22,i*.11,i*.08,.34,.113,1,16).rotation.x=pi/2
+      ring(g,0xffff59,i*.22,i*.11,i*.08+.063,.31,.105)
+      star(g,white,i*.22,i*.11,i*.08+.1,.193)
+    }
   }else if(k==='mag'){
     const u=group(g);u.rotation.z=-.3
     for(const i of sides){
@@ -118,6 +137,7 @@ export function item(k){
     box(g,red,0,1.35,1.18,.88,.88,.08).rotation.z=pi/4
     for(const i of sides)box(g,white,0,1.35,1.24,.16,.84,.04).rotation.z=i*pi/4
   }else{
+    if(k==='T'){box(g,0x542a92,0,2.14,-1.5,2.28,1.12,3);for(let j=0;j<4;j++)box(g,0xeaaaff,0,2.72,-j,.18,.06,.61)}
     const low=k==='J',y=low?.55:1.92,c=low?0xe94024:0x7837bf
     for(const i of sides){
       box(g,blue,i*.965,y*.51,0,.16,y*1.02,.16)
