@@ -127,6 +127,13 @@ function note(
 let chain = 0,
   popAt = -1;
 function sound(id) {
+  if (id === "shrine") {
+    note(125, 0.31, 0.42, "sine", 0, 46);
+    [587, 880, 1175].forEach((f, i) =>
+      note(f, 0.44, 0.18, "triangle", i * 0.055),
+    );
+    return;
+  }
   if (!ac) return;
   let t = ac.currentTime;
   if (id === "coin") {
@@ -781,20 +788,17 @@ function overlay() {
         dy = p.y - g.y,
         k = Math.max(1, Math.abs(dx) / (z - 73), Math.abs(dy) / (l - 96));
       if (p.id === 6) {
-        if (Math.abs(dx) < z + 50 && Math.abs(dy) < l + 50) {
+        const fade = save.shrineSeen
+          ? limit((t - (g.hintFadeAt ?? -1)) / 0.65, 0, 1)
+          : 0;
+        if (fade < 1 && Math.abs(dx) < z + 50 && Math.abs(dy) < l + 50) {
           const px = limit(z + dx, 123, W - 123),
-            py = limit(l + dy + (dy < 0 ? -76 : 67), 98, H - 80);
-          const color = g.inShrine ? "#fff194" : "#93ffff";
+            py = limit(l + dy + (dy < 0 ? -76 : 67), 98, H - 80) - fade * 12;
+          ctx.save();
+          ctx.globalAlpha = 1 - fade * fade * (3 - 2 * fade);
           box(px - 113, py - 16, 226, 32, "#061e34e8", 14);
-          text(
-            g.inShrine
-              ? "神輿  ◆  攻撃力＋40% 発動中"
-              : "神輿  輪に入ると攻撃力＋40%",
-            px,
-            py,
-            16,
-            color,
-          );
+          text("神輿  輪に入ると攻撃力＋40%", px, py, 16, "#93ffff");
+          ctx.restore();
         }
         continue;
       }
@@ -876,18 +880,6 @@ function overlay() {
   box(W - 85, 34, 6, 24, "white", 1);
   box(W - 73, 34, 6, 24, "white", 1);
   if (fever) text("祭  " + Math.ceil(g.fever), W - 199, 98, 21, "#ffdb56");
-  if (g.bonus > 0) {
-    box(46, 88, 238, 35, "#073546ed", 10);
-    text(
-      "神輿  攻撃力＋40%  " +
-        (g.inShrine ? "発動中" : g.bonus.toFixed(1) + "秒"),
-      165,
-      105,
-      18,
-      "#ffed98",
-    );
-    if (!g.inShrine) bar(51, 120, 228, 4, g.bonus / 2, "#67fff2");
-  }
   if (g.t > 6 && g.t < 16 && g.level === 1)
     text("結晶に近づくと吸い寄せるよ", z, H - 52, 18);
   if (g.until > t) {
@@ -964,6 +956,11 @@ function frame(now) {
     for (let i = 0; i < n; i++) {
       tick(g, dt / n, x / d, y / d);
       if (g.result || g.choice) break;
+    }
+    if (!save.shrineSeen && g.inShrine) {
+      save.shrineSeen = true;
+      g.hintFadeAt = g.t;
+      persist();
     }
     quality = dt < 0.038 ? 1 : 0;
     scene(g);

@@ -655,8 +655,11 @@ function moveShrine(g, dt) {
   const inside = dist(g, p) <= shrineRadius;
   if (inside) {
     if (!g.inShrine) {
-      sound("pick");
-      effect(g, "ring", g, 90, "#6bfff1", 0.42);
+      g.shrineEntry = g.t;
+      if (g.bonus <= 0) {
+        sound("shrine");
+        effect(g, "ring", g, 103, "#ffdf74", 0.42);
+      }
     }
     g.bonus = 2;
   }

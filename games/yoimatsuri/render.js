@@ -184,6 +184,42 @@ function paintAssets(actors, props) {
     b.ellipse(0, 25, 25, 33, 0, 0, tau);
     b.fill();
   });
+  tile("goldFlame", 22, () => {
+    const fill = b.createLinearGradient(0, -74, 0, 75);
+    fill.addColorStop(0, "#ff931500");
+    fill.addColorStop(0.32, "#ff9904ab");
+    fill.addColorStop(0.65, "#ffdf34");
+    fill.addColorStop(0.88, "#fffbc8");
+    fill.addColorStop(1, "#fff8ae00");
+    b.fillStyle = fill;
+    b.beginPath();
+    b.moveTo(-3, -75);
+    b.bezierCurveTo(60, -30, 8, -39, 49, -6);
+    b.quadraticCurveTo(73, 32, 36, 75);
+    b.lineTo(-39, 75);
+    b.bezierCurveTo(-78, 26, -13, 4, -3, -75);
+    b.fill();
+  });
+  for (let i = 0; i < 3; i++)
+    tile("rim" + i, 23 + i, () => {
+      b.save();
+      b.beginPath();
+      b.rect(-75, -75, 150, 150);
+      b.clip();
+      for (let j = 0; j < 8; j++)
+        b.drawImage(
+          actors,
+          ...art[i],
+          -67 + 5 * cos((j * tau) / 8),
+          -67 + 5 * sin((j * tau) / 8),
+          134,
+          134,
+        );
+      b.globalCompositeOperation = "source-in";
+      b.fillStyle = "#fff699";
+      b.fillRect(-75, -75, 150, 150);
+      b.restore();
+    });
   tile("slash", 16, () => {
     b.beginPath();
     b.arc(0, 0, 72, 0, tau);
@@ -387,6 +423,60 @@ function fireworks(f) {
     );
   }
 }
+// Backlit flame plumes and rising sparks stay close to the player.
+function shrineAura(g, step) {
+  const t = g.t,
+    x = g.x,
+    y = g.y,
+    power = g.inShrine ? 1 : Math.sqrt(Math.max(0, g.bonus / 2)),
+    surge = Math.max(0, 1 - (t - g.shrineEntry) / 0.45);
+  const glow = 140 + 12 * sin(t * 7) + 50 * surge;
+  draw("glow", x, y - 19, glow, glow, 0, "#ff9229", 0.9 * power);
+  draw("ring", x, y + 12, 92, 32, 0, "#ffe47a", power);
+  for (let j = -3; j <= 3; j++) {
+    const side = j / 3,
+      wave = sin(t * 10 + j * 4);
+    const height =
+      (107 - 28 * Math.abs(side) + wave * 14 + surge * 34) *
+      (0.55 + 0.45 * power);
+    draw(
+      "goldFlame",
+      x + side * 32,
+      y + 15 - height * 0.5,
+      31 + 4 * wave,
+      height,
+      side * 0.25 + 0.07 * wave,
+      "#ffffff",
+      power * 0.94,
+    );
+  }
+  for (let j = 0; j < 16; j++) {
+    const f = (j * 0.618 + t * (0.83 + 0.08 * (j % 5))) % 1,
+      a = t * 2 + j * 2.4;
+    const px = x + cos(a) * (38 + 18 * f),
+      py = y + 14 - 103 * f + sin(a) * 9;
+    draw(
+      j % 3 ? "disc" : "star",
+      px,
+      py,
+      j % 3 ? 3 : 11,
+      j % 3 ? 11 : 16,
+      0.15 * sin(a),
+      j % 2 ? "#fffac4" : "#ffbf32",
+      power * sin(f * Math.PI),
+    );
+  }
+  draw(
+    "rim" + g.hero,
+    x,
+    y - 14 - Math.abs(step) * 5,
+    72 * g.facing,
+    72 + step * 2,
+    0.08 * step,
+    "#ffffff",
+    power,
+  );
+}
 function scene(g) {
   camX = g.x + rand(g.shake) - g.shake / 2;
   camY = g.y + rand(g.shake) - g.shake / 2;
@@ -420,8 +510,6 @@ function scene(g) {
           let q = at(p, r, t * 0.55 + (j * tau) / 12);
           draw("star", q.x, q.y, 13, 16, t, g.inShrine ? "#ffec87" : "#c3ffff");
         }
-        if (g.inShrine)
-          draw("ring", g.x, g.y, 90, 90, 0, "#fbf491", 0.8 + 0.2 * sin(t * 6));
       } else draw("ring", p.x, p.y, r * 2, r * 2, 0, "#ffd575", 0.75);
       draw("glow", p.x, p.y, s * 2, s * 2, 0, "#ffac30", 0.7);
       draw(
@@ -522,9 +610,21 @@ function scene(g) {
       );
     }
   draw("disc", g.x, g.y + 15, 49, 17, 0, "#09081c", 0.7);
-  draw("ring", g.x, g.y + 9, 56, 29, 0, g.fever > 0 ? "#ffe047" : "#68fff3");
-  draw("glow", g.x, g.y, 99, 99, 0, g.fever > 0 ? "#ffd039" : "#59fff0", 0.54);
   let f = sin(g.step);
+  if (g.bonus > 0) shrineAura(g, f);
+  else {
+    draw("ring", g.x, g.y + 9, 56, 29, 0, g.fever > 0 ? "#ffe047" : "#68fff3");
+    draw(
+      "glow",
+      g.x,
+      g.y,
+      99,
+      99,
+      0,
+      g.fever > 0 ? "#ffd039" : "#59fff0",
+      0.54,
+    );
+  }
   draw(
     g.hero,
     g.x,
