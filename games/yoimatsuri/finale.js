@@ -755,7 +755,8 @@ function winScreen() {
   if (state !== "final") return;
   world.style.filter = "";
   show.time = 0;
-  show.resultFrames = 0;
+  // A skip may arrive before any frame timings are available.
+  show.low = true;
   sky(0.61, true);
   const medal = g.yasha ? '<strong class="badge">◆ 夜叉討伐</strong>' : "";
   const record = g.record ? '<strong class="badge">自己ベスト！</strong>' : "";
@@ -821,6 +822,6 @@ function resultSky(dt) {
     );
     if (Math.floor(t * 10) > Math.floor(before * 10)) sound("coin");
   }
-  if (t < 2 || Math.floor(before * 24) !== Math.floor(t * 24))
+  if (Math.floor(before * 15) !== Math.floor(t * 15))
     sky(0.61 + (t % 5.8), true);
 }
