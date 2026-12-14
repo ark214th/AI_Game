@@ -26,6 +26,12 @@ function persist() {
     volatile = true;
   }
 }
+// #214 sold Shura separately. Credit previous purchases once.
+if (save.bought[2] && !save.shuraCredit) {
+  save.gold += 125;
+  save.shuraCredit = true;
+  persist();
+}
 let state = "load",
   hero = 0,
   mode = 0,
@@ -292,11 +298,48 @@ function select() {
       "</small>",
   );
 }
+function difficulty() {
+  page(
+    "difficulty",
+    btn("select", "‹ 戻る", "corner") +
+      coins() +
+      "<h2>難易度を選ぶ</h2>" +
+      row(
+        ...modes.map((name, i) => {
+          const locked = i === 2 && !save.bought[3];
+          return btn(
+            "difficulty" + i,
+            "<small>" +
+              (locked
+                ? "交換所で解放"
+                : i === mode
+                  ? "◆ 選択中"
+                  : i === 2
+                    ? "時間無制限"
+                    : "８分間") +
+              "</small><h3>" +
+              name +
+              "</h3><p>" +
+              [
+                "群れの隙間を抜けて<br>大花火まで生き残る",
+                "敵の体力 ＋40%<br>通常出現数 ＋22%",
+                "８分を越えても<br>ボスが続々と出現",
+              ][i] +
+              "</p><b>" +
+              (locked ? "◉ 160 枚　交換所へ" : "これで遊ぶ ›") +
+              "</b>",
+            "card difficulty " + (i === mode ? "sel" : ""),
+          );
+        }),
+      ) +
+      "<small>主役と衣装はそのままで、難易度を変更できます</small>",
+  );
+}
 function guide() {
   page(
     "guide",
     back() +
-      '<h2>祭りの心得</h2><div class="rules"><b class="gold">一　指一本で８分生き残ろう</b><br>好きな場所をドラッグ。移動の跡が順に爆発！<br>赤い円と帯は敵の攻撃。光る前に外へ逃げよう。<br><b class="gold">二　青い結晶でレベルアップ</b><br>武器は５種、お守りは４種まで。図鑑で組み合わせを確認。<br>武器 Lv.5 と対応するお守りを揃え、ボスの宝箱で進化！<br><b class="gold">三　金の輪に入って助けを借りよう</b><br>屋台で回復、招で結晶回収、賽で少し待つとお守り。<br>神輿の近くは威力上昇。撃破ゲージ満タンで８秒間の祭り！</div>' +
+      '<h2>祭りの心得</h2><div class="rules"><b class="gold">一　指一本で８分生き残ろう</b><br>好きな場所をドラッグ。移動の跡が順に爆発！<br>赤い円と帯は敵の攻撃。光る前に外へ逃げよう。<br><b class="gold">二　青い結晶でレベルアップ</b><br>武器は５種、お守りは４種まで。図鑑で組み合わせを確認。<br>武器 Lv.5 と対応するお守りを揃え、ボスの宝箱で進化！<br><b class="gold">三　金の輪に入って助けを借りよう</b><br>屋台で回復、招で結晶回収、賽で少し待つとお守り。<br>神輿は青い輪の中で攻撃力＋40%。離れても２秒間有効！<br>撃破ゲージが満タンになると８秒間のフィーバー。</div>' +
       btn("select", "主役を選ぶ", "main"),
   );
 }
@@ -342,16 +385,21 @@ function shop(msg = "祭りコインは戦いのあとに獲得") {
       '<h2>祭りの交換所</h2><div class="col">' +
       goods
         .map((n, i) =>
-          btn(
-            "buy" + i,
-            n +
-              "　<small>" +
-              ["武器２種と月守", "３人の色替え衣装", "高難易度", "時間無制限"][
-                i
-              ] +
-              "</small>　" +
-              (save.bought[i] ? "交換済み" : "◉ " + cost[i]),
-          ),
+          i === 2
+            ? ""
+            : btn(
+                "buy" + i,
+                n +
+                  "　<small>" +
+                  [
+                    "武器２種と月守",
+                    "３人の色替え衣装",
+                    "高難易度",
+                    "時間無制限",
+                  ][i] +
+                  "</small>　" +
+                  (save.bought[i] ? "交換済み" : "◉ " + cost[i]),
+              ),
         )
         .join("") +
       "</div><small>" +
@@ -548,13 +596,16 @@ menu.onclick = (e) => {
     hero = i;
     select();
   } else if (a.startsWith("buy")) {
-    if (save.bought[i]) return;
+    if (i === 2 || save.bought[i]) return;
     if (save.gold < cost[i])
       return shop("あと " + (cost[i] - save.gold) + " 枚必要です");
     save.gold -= cost[i];
     save.bought[i] = true;
     persist();
-    shop(goods[i] + " を解放！");
+    if (i === 3) {
+      mode = 2;
+      select();
+    } else shop(goods[i] + " を解放！");
   } else if (a.startsWith("take")) {
     upgrade(g, i);
     g.delay = 1.7;
@@ -572,11 +623,11 @@ menu.onclick = (e) => {
     g.reroll--;
     choose();
   } else if (a === "mode") {
-    if (!save.bought[2] && !save.bought[3])
-      return shop("修羅・無限の夜を解放できます");
-    do {
-      mode = (mode + 1) % 3;
-    } while (mode && !save.bought[mode + 1]);
+    difficulty();
+  } else if (a.startsWith("difficulty")) {
+    if (i === 2 && !save.bought[3])
+      return shop("無限の夜は160枚で解放できます");
+    mode = i;
     select();
   } else if (a === "skin") {
     if (!save.bought[1]) return shop("月光の衣を解放できます");
@@ -729,17 +780,29 @@ function overlay() {
       let dx = p.x - g.x,
         dy = p.y - g.y,
         k = Math.max(1, Math.abs(dx) / (z - 73), Math.abs(dy) / (l - 96));
+      if (p.id === 6) {
+        if (Math.abs(dx) < z + 50 && Math.abs(dy) < l + 50) {
+          const px = limit(z + dx, 123, W - 123),
+            py = limit(l + dy + (dy < 0 ? -76 : 67), 98, H - 80);
+          const color = g.inShrine ? "#fff194" : "#93ffff";
+          box(px - 113, py - 16, 226, 32, "#061e34e8", 14);
+          text(
+            g.inShrine
+              ? "神輿  ◆  攻撃力＋40% 発動中"
+              : "神輿  輪に入ると攻撃力＋40%",
+            px,
+            py,
+            16,
+            color,
+          );
+        }
+        continue;
+      }
       if (k > 1 && p.id !== 7 && p.id !== 0) continue;
       let x = z + dx / k,
         y = l + dy / k;
       if (k === 1)
-        text(
-          p.wait ? "お祈り中…" : shops[p.id],
-          x,
-          y + (p.id === 6 ? 54 : 42),
-          15,
-          "#ffdf89",
-        );
+        text(p.wait ? "お祈り中…" : shops[p.id], x, y + 42, 15, "#ffdf89");
       else {
         text(
           p.id === 7 ? "◆ 宝箱" : "♥ 屋台",
@@ -813,7 +876,18 @@ function overlay() {
   box(W - 85, 34, 6, 24, "white", 1);
   box(W - 73, 34, 6, 24, "white", 1);
   if (fever) text("祭  " + Math.ceil(g.fever), W - 199, 98, 21, "#ffdb56");
-  if (g.bonus > 0) text("神輿  威力上昇", 157, 103, 17, "#ffdb56");
+  if (g.bonus > 0) {
+    box(46, 88, 238, 35, "#073546ed", 10);
+    text(
+      "神輿  攻撃力＋40%  " +
+        (g.inShrine ? "発動中" : g.bonus.toFixed(1) + "秒"),
+      165,
+      105,
+      18,
+      "#ffed98",
+    );
+    if (!g.inShrine) bar(51, 120, 228, 4, g.bonus / 2, "#67fff2");
+  }
   if (g.t > 6 && g.t < 16 && g.level === 1)
     text("結晶に近づくと吸い寄せるよ", z, H - 52, 18);
   if (g.until > t) {

@@ -349,3 +349,10 @@ h3 {
     background-position: center 39%;
   }
 }
+.card.difficulty {
+  height: 12em;
+  gap: 1.05em;
+}
+.difficulty h3 {
+  font-size: 1.55em;
+}

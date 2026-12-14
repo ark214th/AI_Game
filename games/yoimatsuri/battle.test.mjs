@@ -89,3 +89,30 @@ test("８分間の通しプレイで４体のボスが出現し、通常難度�
   assert.equal(g.seen.slice(4).filter(Boolean).length, 4);
   assert.ok(g.level >= 25);
 });
+test("神輿は輪に入った瞬間から攻撃力を40%上げ、離れた２秒後に解除", () => {
+  const { newRun, tick, spawnEnemy } = setup();
+  const g = newRun(0, 0, false);
+  g.sites = [{ id: 6, x: 70, y: 0 }];
+  g.spawn = 50;
+  spawnEnemy(g, 4, { x: 150, y: 0 });
+  const boss = g.en[0];
+  tick(g, 0.02, 0, 0);
+  assert.ok(Math.abs(boss.max - boss.h - 22 * 1.4) < 0.001);
+  assert.equal(g.inShrine, true);
+  g.sites[0].x = 300;
+  for (let i = 0; i < 95; i++) tick(g, 0.02, 0, 0);
+  assert.equal(g.inShrine, false);
+  assert.ok(g.bonus > 0);
+  for (let i = 0; i < 6; i++) tick(g, 0.02, 0, 0);
+  assert.ok(g.bonus <= 0);
+  assert.equal(g.sites[0].id, 6);
+});
+test("進化花火の追加弾が遠い出現地点を攻撃しない", () => {
+  const { newRun, spawnEnemy, attack } = setup();
+  const g = newRun(0, 0, true);
+  g.w[0] = 6;
+  spawnEnemy(g, 0, { x: 190, y: 0 });
+  for (let i = 0; i < 30; i++) spawnEnemy(g, 0, { x: 550, y: i * 3 });
+  attack(g, 0.02);
+  assert.equal(g.kills, 1);
+});

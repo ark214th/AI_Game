@@ -221,8 +221,8 @@ function spawnEnemy(g, i, p = at(g, 610, rand(tau)), vx = 0) {
   let boss = i >= 4,
     h =
       (boss
-        ? [680, 1650, 3700, 6200][i - 4]
-        : [9, 15, 14, 42][i] * (1 + g.t / 135 + Math.max(0, g.t - 290) / 120)) *
+        ? [970, 2400, 4900, 8400][i - 4]
+        : [9, 15, 14, 42][i] * (1 + g.t / 112 + Math.max(0, g.t - 290) / 120)) *
       (g.mode === 1 ? 1.4 : 1);
   let e = {
     ...p,
@@ -320,7 +320,7 @@ function shoot(g, i, p, a, v, life, r, d) {
 }
 function attack(g, dt) {
   let near = null,
-    min = 490;
+    min = 280;
   for (let e of g.en) {
     let d = dist(g, e);
     if (d < min && e.h > 0) {
@@ -338,39 +338,60 @@ function attack(g, dt) {
     g.cd[i] =
       [1.05, 0.64, 0.24, 1.42, 1.56, 1.5, 3.5, 1.05, 1.35, 0.14][i] *
       (1 - 0.055 * n);
-    if (i === g.hero && i !== 0) sound("spell");
+    if (i === 1 && g.hero === 1) sound("spell");
     switch (i) {
-      case 0:
-        for (let j = 0; j < (max ? 5 : n >= 3 ? 2 : 1); j++) {
-          let target = j ? pick(g.en) : near;
+      case 0: {
+        const targets = g.en.filter((e) => e.h > 0 && dist(g, e) < 295);
+        if (!targets.length) break;
+        for (let j = 0; j < (max ? 4 : n >= 3 ? 2 : 1); j++) {
+          // Keep fireworks in the fight instead of clearing the spawning ring.
+          let target = j ? pick(targets) : near;
           effect(g, "line", g, 3, "#ffcc62", 0.16, {
             to: { x: target.x, y: target.y },
           });
           boom(
             g,
             target,
-            max ? 120 : 59 + 6 * n,
+            max ? 94 : 48 + 5 * n,
             15 + 7 * n,
             j ? "#ff7197" : "#ffc154",
           );
         }
         break;
+      }
       case 1:
         for (let j = 0; j < (max ? 12 : n + 1); j++)
-          shoot(g, i, g, a + j * 2.4, 410, 1.4, 10, 10 + 4 * n);
+          shoot(g, i, g, a + j * 2.4, 410, 1.02, 10, 10 + 4 * n);
         break;
-      case 2:
-        for (let p of orbs(g)) area(g, p, max ? 34 : 20, 8 + 5 * n, 25);
+      case 2: {
+        // Sample spinning flames every step so an enemy cannot slip through between hits.
+        const interval =
+          g.cd[i] / ((1 + g.w[13] * 0.12) * (g.fever > 0 ? 2 : 1));
+        g.cd[i] = 0;
+        const flames = orbs(g);
+        for (const e of g.en) {
+          if (
+            e.orbUntil > g.t ||
+            Math.abs(e.x - g.x) > 145 ||
+            Math.abs(e.y - g.y) > 145
+          )
+            continue;
+          if (flames.some((p) => dist(e, p) < e.r + (max ? 34 : 20))) {
+            hit(g, e, 11 + 5 * n, 35);
+            e.orbUntil = g.t + interval;
+          }
+        }
         break;
+      }
       case 3:
         for (let j = 0; j < (max ? 8 : Math.ceil(n / 2)); j++)
-          shoot(g, i, g, a + j * 2.4, 350, 1.9, g.w[2] ? 44 : 25, 13 + 6 * n);
+          shoot(g, i, g, a + j * 2.4, 350, 1.45, g.w[2] ? 44 : 25, 13 + 6 * n);
         break;
       case 4: {
         let p = g;
-        for (let j = 0; j < (max ? 28 : 2 + n); j++) {
+        for (let j = 0; j < (max ? 18 : 2 + n); j++) {
           let t = null,
-            b = 260;
+            b = 164;
           for (let e of g.en)
             if (e.h > 0 && e.zap !== g.t && dist(e, p) < b) {
               t = e;
@@ -390,10 +411,10 @@ function attack(g, dt) {
       }
       case 5:
         for (let j = 0; j < (n >= 3 ? 3 : 1); j++)
-          shoot(g, i, g, a + j * 2.1, 260, 2, max ? 64 : 23, 10 + n * 6);
+          shoot(g, i, g, a + j * 2.1, 260, 1.38, max ? 54 : 23, 10 + n * 6);
         break;
       case 6: {
-        let r = max ? 420 : 125 + 27 * n;
+        let r = max ? 330 : 125 + 27 * n;
         area(g, g, r, n * 6, 0, true);
         effect(g, "snow", g, r, "#99efff", 0.7);
         break;
@@ -478,10 +499,10 @@ function hurt(g, d) {
 }
 function horde(g, dt) {
   let t = g.t;
-  if (t >= 120 && t >= (g.wall || 0) && g.en.length < 320) {
+  if (t >= 34 && t >= (g.wall || 0) && g.en.length < 320) {
     // Concentric waves leave an opening the player can steer through.
     let gap = rand(tau),
-      count = t >= 450 ? 88 : t >= 300 ? 64 : 42;
+      count = t >= 450 ? 88 : t >= 300 ? 64 : t >= 120 ? 42 : 25;
     for (let j = 0; j < count; j++)
       if (j > count * 0.09)
         spawnEnemy(
@@ -489,7 +510,7 @@ function horde(g, dt) {
           t >= 300 && j % 3 === 0 ? 3 : j % 2,
           at(g, 560, gap + (j * tau) / count),
         );
-    g.wall = t + (t >= 420 ? 9 : t >= 300 ? 16 : 24);
+    g.wall = t + (t >= 420 ? 9 : t >= 300 ? 15 : 20);
   }
   if (t >= 480 && g.mode === 2 && t >= (g.extra || 0)) {
     spawnEnemy(g, 4 + Math.floor(rand(4)));
@@ -541,19 +562,19 @@ function horde(g, dt) {
   if (g.spawn <= 0) {
     g.spawn =
       1 /
-      ((party ? 18 : 2.2 + t * 0.024 + Math.max(0, t - 300) * 0.054) *
+      ((party ? 25 : 3.85 + t * 0.037 + Math.max(0, t - 300) * 0.04) *
         (g.mode === 1 ? 1.22 : 1));
     if (g.en.length < 340)
       spawnEnemy(
         g,
         party || t < 30
           ? 0
-          : t >= 300 && rand(1) < 0.38
+          : t >= 90 && rand(1) < (t >= 300 ? 0.34 : 0.105)
             ? 3
             : rand(1) < 0.48
               ? 1
               : 0,
-        at(g, t < 5 ? rand(180) + 170 : 610, rand(tau)),
+        at(g, t < 5 ? rand(180) + 220 : 545, rand(tau)),
       );
   }
   let bins = new Map();
@@ -625,6 +646,22 @@ function horde(g, dt) {
     return false;
   });
 }
+const shrineRadius = 135;
+function moveShrine(g, dt) {
+  const p = g.sites.find((p) => p.id === 6);
+  if (!p) return;
+  p.x += dt * 62;
+  p.y += sin(g.t) * dt * 27;
+  const inside = dist(g, p) <= shrineRadius;
+  if (inside) {
+    if (!g.inShrine) {
+      sound("pick");
+      effect(g, "ring", g, 90, "#6bfff1", 0.42);
+    }
+    g.bonus = 2;
+  }
+  g.inShrine = inside;
+}
 function collect(g, dt) {
   let reach = 112 * (1 + 0.45 * g.w[11] + (g.hero === 1 ? 0.6 : 0));
   g.drops = g.drops.filter((p) => {
@@ -648,12 +685,7 @@ function collect(g, dt) {
       Object.assign(p, at(g, 550 + rand(260), rand(tau)));
       continue;
     }
-    if (p.id === 6) {
-      p.x += dt * 62;
-      p.y += sin(g.t) * dt * 27;
-      if (d < 135) g.bonus = 2;
-      continue;
-    }
+    if (p.id === 6) continue;
     if (d > 48) {
       p.wait = 0;
       continue;
@@ -728,6 +760,7 @@ function tick(g, dt, x, y) {
     if (f.id === "water")
       for (let e of g.en)
         if (Math.abs(e.x - f.x) < 48 && dist(e, f) < 48) e.wet = g.t + 1;
+  moveShrine(g, dt);
   horde(g, dt);
   g.en = g.en.filter((e) => e.h > 0);
   let last = g.trail.at(-1);
@@ -767,13 +800,13 @@ function tick(g, dt, x, y) {
     g.xp -= g.next;
     g.next = Math.round(
       4 +
-        g.level * 1.6 +
-        g.level * g.level * 0.215 +
+        g.level * 2.65 +
+        g.level * g.level * 0.53 +
         Math.max(0, g.level - 32) * 110,
     );
     g.choice = 1;
   }
 }
 function feverGoal(g) {
-  return Math.floor(68 + g.t * 0.38);
+  return Math.floor(87 + g.t * 0.56);
 }

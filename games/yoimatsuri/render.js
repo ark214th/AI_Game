@@ -401,9 +401,28 @@ function scene(g) {
   }
   for (let p of g.sites)
     if (!(p.cool > t)) {
-      let r = p.id === 6 ? 135 : 48,
+      let r = p.id === 6 ? shrineRadius : 48,
         s = [89, 48, 57, 41, 47, 44, 92, 74][p.id];
-      draw("ring", p.x, p.y, r * 2, r * 2, 0, "#ffd575", 0.75);
+      if (p.id === 6) {
+        const color = g.inShrine ? "#58ffe2" : "#53cbff";
+        draw(
+          "disc",
+          p.x,
+          p.y,
+          r * 2,
+          r * 2,
+          0,
+          color,
+          g.inShrine ? 0.23 : 0.14,
+        );
+        draw("ring", p.x, p.y, r * 2.08, r * 2.08, 0, color, 0.95);
+        for (let j = 0; j < 12; j++) {
+          let q = at(p, r, t * 0.55 + (j * tau) / 12);
+          draw("star", q.x, q.y, 13, 16, t, g.inShrine ? "#ffec87" : "#c3ffff");
+        }
+        if (g.inShrine)
+          draw("ring", g.x, g.y, 90, 90, 0, "#fbf491", 0.8 + 0.2 * sin(t * 6));
+      } else draw("ring", p.x, p.y, r * 2, r * 2, 0, "#ffd575", 0.75);
       draw("glow", p.x, p.y, s * 2, s * 2, 0, "#ffac30", 0.7);
       draw(
         [16, "招", 14, "吉", "賽", "筒", 19, 15][p.id],
