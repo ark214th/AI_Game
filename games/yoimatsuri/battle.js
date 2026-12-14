@@ -11,7 +11,11 @@ const tau = Math.PI * 2,
     Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
 const heroes = ["こはく", "すずね", "こまち"],
   roles = ["花火師", "巫女", "猫又"],
-  traits = ["爆発範囲 ＋25%", "吸引範囲 ＋60%", "移動速度 ＋15%・長い導火線"];
+  traits = [
+    "爆発範囲 ＋25%",
+    "Lv.4から吸引 ＋60%",
+    "移動速度 ＋15%・長い導火線",
+  ];
 const names = [
   "牡丹花火",
   "御札",
@@ -42,7 +46,7 @@ const detail = [
   "周囲を斬り払う",
   "近くの敵に連射",
   "威力 ＋15%",
-  "吸引範囲 ＋45%",
+  "Lv.4から吸引 ＋45%",
   "移動速度 ＋10%",
   "攻撃速度 ＋12%",
   "毎秒 0.35 回復",
@@ -140,7 +144,8 @@ function newRun(hero, mode, unlocked) {
     line: 60,
     rain: 180,
     cord: 0,
-    ignite: 2.6,
+    ignite: 2,
+    fusePeriod: 2,
     burst: 0,
     step: 0,
     facing: 1,
@@ -158,6 +163,10 @@ function newRun(hero, mode, unlocked) {
   for (let i = 0; i < 7; i++)
     g.sites.push({ ...at(g, i === 0 ? 305 : 390 + i * 57, i * 2.4), id: i });
   return g;
+}
+function openingWave(g) {
+  for (let i = 0; i < 11; i++)
+    spawnEnemy(g, 0, at(g, 152 + rand(196), (i * tau) / 11));
 }
 function tell(g, title, sub = "", time = 2.4) {
   g.notice = title;
@@ -291,9 +300,9 @@ function area(g, p, r, d, k = 50, ice = false) {
       hit(g, e, d, k);
     }
 }
-function boom(g, p, r, d, c = "#ff964d") {
+function boom(g, p, r, d, c = "#ff964d", tier = 0) {
   r *= g.hero === 0 ? 1.25 : 1;
-  effect(g, "boom", p, r, c, 0.43);
+  effect(g, "boom", p, r, c, tier ? 0.22 + 0.045 * tier : 0.43, { tier });
   if (g.w[6] && g.w[0])
     for (let e of g.en)
       if (e.h > 0 && e.ice > g.t && dist(e, p) < r + e.r) {
@@ -302,7 +311,7 @@ function boom(g, p, r, d, c = "#ff964d") {
         area(g, e, 78, 18, 75);
       }
   area(g, p, r, d, 92);
-  sound("pop");
+  sound("pop", tier);
 }
 function shoot(g, i, p, a, v, life, r, d) {
   g.shots.push({
@@ -318,6 +327,11 @@ function shoot(g, i, p, a, v, life, r, d) {
     last: new Map(),
   });
 }
+// Weapon level determines the range even when a second weapon is already strong.
+const starterRange = [0, 150, 180, 210, 255, 280, 280];
+const fireworkDamage = [0, 6, 8, 12, 30, 50, 57];
+const fireworkRadius = [0, 32, 36, 43, 60, 73, 94];
+const charmCount = [0, 1, 1, 2, 5, 6, 12];
 function attack(g, dt) {
   let near = null,
     min = 280;
@@ -335,33 +349,47 @@ function attack(g, dt) {
       a = near ? dir(g, near) : 0;
     g.cd[i] -= dt * (1 + g.w[13] * 0.12) * (g.fever > 0 ? 2 : 1);
     if (g.cd[i] > 0 || !near || (i === 9 && min > 200)) continue;
+    if (i < 3 && min > starterRange[n]) continue;
     g.cd[i] =
       [1.05, 0.64, 0.24, 1.42, 1.56, 1.5, 3.5, 1.05, 1.35, 0.14][i] *
       (1 - 0.055 * n);
-    if (i === 1 && g.hero === 1) sound("spell");
+    if (i === 0 && n < 4) g.cd[i] = [0, 1.3, 1.14, 1][n];
+    if (i === 1 && g.hero === 1) sound("spell", n);
     switch (i) {
       case 0: {
-        const targets = g.en.filter((e) => e.h > 0 && dist(g, e) < 295);
+        const targets = g.en.filter(
+          (e) => e.h > 0 && dist(g, e) <= (n >= 5 ? 295 : starterRange[n]),
+        );
         if (!targets.length) break;
-        for (let j = 0; j < (max ? 4 : n >= 3 ? 2 : 1); j++) {
+        for (let j = 0; j < (max ? 4 : n >= 4 ? 2 : 1); j++) {
           // Keep fireworks in the fight instead of clearing the spawning ring.
           let target = j ? pick(targets) : near;
-          effect(g, "line", g, 3, "#ffcc62", 0.16, {
+          effect(g, "line", g, Math.min(3, n), "#ffcc62", 0.16, {
             to: { x: target.x, y: target.y },
           });
           boom(
             g,
             target,
-            max ? 94 : 48 + 5 * n,
-            15 + 7 * n,
-            j ? "#ff7197" : "#ffc154",
+            fireworkRadius[n],
+            fireworkDamage[n],
+            n < 3 ? "#ff825c" : ["#ffc154", "#ff7197", "#68ecff", "#db8aff"][j],
+            n,
           );
         }
         break;
       }
       case 1:
-        for (let j = 0; j < (max ? 12 : n + 1); j++)
-          shoot(g, i, g, a + j * 2.4, 410, 1.02, 10, 10 + 4 * n);
+        for (let j = 0; j < charmCount[n]; j++)
+          shoot(
+            g,
+            i,
+            g,
+            a + j * 2.4,
+            410,
+            1.02,
+            10,
+            n <= 3 ? fireworkDamage[n] : 10 + 4 * n,
+          );
         break;
       case 2: {
         // Sample spinning flames every step so an enemy cannot slip through between hits.
@@ -377,7 +405,7 @@ function attack(g, dt) {
           )
             continue;
           if (flames.some((p) => dist(e, p) < e.r + (max ? 34 : 20))) {
-            hit(g, e, 11 + 5 * n, 35);
+            hit(g, e, n <= 3 ? fireworkDamage[n] : 11 + 5 * n, 35);
             e.orbUntil = g.t + interval;
           }
         }
@@ -497,9 +525,16 @@ function hurt(g, d) {
   g.shake = 7;
   sound("hurt");
 }
+function spawnRate(t) {
+  if (t < 15) return 1.6 + t * 0.04;
+  if (t < 30) return 2.2 + ((t - 15) * 0.8) / 15;
+  if (t < 60) return 3 + (t - 30) / 15;
+  if (t < 90) return 5 + ((t - 60) * 2.18) / 30;
+  return 3.85 + t * 0.037 + Math.max(0, t - 300) * 0.04;
+}
 function horde(g, dt) {
   let t = g.t;
-  if (t >= 34 && t >= (g.wall || 0) && g.en.length < 320) {
+  if (t >= 46 && t >= (g.wall || 0) && g.en.length < 320) {
     // Concentric waves leave an opening the player can steer through.
     let gap = rand(tau),
       count = t >= 450 ? 88 : t >= 300 ? 64 : t >= 120 ? 42 : 25;
@@ -560,10 +595,7 @@ function horde(g, dt) {
   g.spawn -= dt;
   let party = t >= 240 && t < 270;
   if (g.spawn <= 0) {
-    g.spawn =
-      1 /
-      ((party ? 25 : 3.85 + t * 0.037 + Math.max(0, t - 300) * 0.04) *
-        (g.mode === 1 ? 1.22 : 1));
+    g.spawn = 1 / ((party ? 25 : spawnRate(t)) * (g.mode === 1 ? 1.22 : 1));
     if (g.en.length < 340)
       spawnEnemy(
         g,
@@ -574,7 +606,7 @@ function horde(g, dt) {
             : rand(1) < 0.48
               ? 1
               : 0,
-        at(g, t < 5 ? rand(180) + 220 : 545, rand(tau)),
+        at(g, t < 5 ? rand(180) + 300 : 545, rand(tau)),
       );
   }
   let bins = new Map();
@@ -632,7 +664,16 @@ function horde(g, dt) {
       bins.set(key, e);
     }
     if (dist(e, g) < e.r + 10 && e.ice <= t)
-      hurt(g, e.boss ? 22 : e.i === 3 ? 16 : 10);
+      hurt(
+        g,
+        e.boss
+          ? 22
+          : e.i === 3
+            ? 16
+            : g.mode === 1
+              ? 10
+              : Math.round(6 + 4 * limit((t - 30) / 60, 0, 1)),
+      );
   }
   g.danger = g.danger.filter((p) => {
     if (p.end > t) return true;
@@ -665,10 +706,28 @@ function moveShrine(g, dt) {
   }
   g.inShrine = inside;
 }
+function pickupRange(g) {
+  const base =
+    g.level < 4
+      ? 0
+      : g.level < 7
+        ? 40
+        : g.level < 10
+          ? 65
+          : g.level < 15
+            ? 90
+            : 112;
+  return base * (1 + 0.45 * g.w[11] + (g.hero === 1 ? 0.6 : 0));
+}
 function collect(g, dt) {
-  let reach = 112 * (1 + 0.45 * g.w[11] + (g.hero === 1 ? 0.6 : 0));
+  const reach = pickupRange(g);
   g.drops = g.drops.filter((p) => {
     let d = dist(g, p);
+    if (d <= 26) {
+      g.xp += p.value;
+      sound("coin");
+      return false;
+    }
     if (g.mag > 0 || d < reach) p.pull = true;
     if (p.pull) {
       let speed = Math.max(470, d * 4);
@@ -772,13 +831,21 @@ function tick(g, dt, x, y) {
   g.cord -= dt;
   if (g.ignite <= 0) {
     g.burst = g.trail.length;
-    g.ignite = g.hero === 2 ? 3.2 : 2.6;
+    g.fusePeriod =
+      2.2 + 0.4 * limit((g.t - 60) / 30, 0, 1) + (g.hero === 2 ? 0.6 : 0);
+    g.ignite = g.fusePeriod;
   }
   if ((g.burst > 0 || g.fever > 0) && g.cord <= 0 && g.trail.length) {
     let p = g.trail.shift();
     g.burst = Math.max(0, g.burst - 1);
     g.cord = 0.04;
-    boom(g, p, g.fever > 0 ? 70 : 48, 15 + g.level * 0.84, "#ff8448");
+    boom(
+      g,
+      p,
+      g.fever > 0 ? 70 : 60 - 12 * limit((g.t - 60) / 30, 0, 1),
+      15 + g.level * 0.84,
+      "#ff8448",
+    );
   }
   attack(g, dt);
   g.en = g.en.filter((e) => e.h > 0);

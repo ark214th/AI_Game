@@ -404,10 +404,14 @@ function fireworks(f) {
     draw("slash", x, y, r * 2, r * 2, b * 6, c, a);
     return;
   }
-  if (f.id !== "spark") draw("ring", x, y, r * 2, r * 2, 0, c, a * 0.83);
+  if (f.id !== "spark" && f.tier !== 1)
+    draw("ring", x, y, r * 2, r * 2, 0, c, a * 0.83);
   if (f.id === "ring") return;
   draw("glow", x, y, r * 2, r * 2, 0, c, a * 0.76);
-  let n = f.id === "spark" ? 5 : quality ? 18 : 9;
+  if (f.tier >= 3)
+    draw("ring", x, y, r * 1.22, r * 1.22, 0, "#ffefab", a * 0.73);
+  const rays = f.tier ? [0, 5, 9, 14, 18, 24, 32][f.tier] : 18;
+  let n = f.id === "spark" ? 5 : quality ? rays : Math.max(5, (rays / 2) | 0);
   for (let i = 0; i < n; i++) {
     let theta = (i * tau) / n + x,
       R = r * (i % 2 ? 0.68 : 0.94);
@@ -418,7 +422,7 @@ function fireworks(f) {
       Math.min(32, r * 0.4) * a + 3,
       i % 3 ? 3 : 10,
       theta,
-      i % 2 ? c : "#fff3c4",
+      f.tier >= 4 && i % 4 === 1 ? "#ff86b1" : i % 2 ? c : "#fff3c4",
       Math.min(1, a * 2),
     );
   }
@@ -485,7 +489,7 @@ function scene(g) {
   let t = g.t;
   street(g);
   for (let p of g.drops) {
-    let w = p.value >= 3 ? 17 : 12;
+    let w = p.value >= 3 ? 17 : g.level < 4 ? 15 + sin(t * 6 + p.x) : 12;
     draw("glow", p.x, p.y, w * 2, w * 2, 0, "#38d9ff", 0.48);
     draw("gem", p.x, p.y, w, w + 2);
   }
@@ -586,7 +590,9 @@ function scene(g) {
         0,
         "star",
       ][s.i],
-      w = [0, 24, 0, 39, 0, id === 13 ? 129 : 53, 0, 52, 0, 18][s.i];
+      w = [0, 17 + g.w[1] * 2, 0, 39, 0, id === 13 ? 129 : 53, 0, 52, 0, 18][
+        s.i
+      ];
     if (s.i === 3 && g.w[2]) draw("glow", s.x, s.y, 109, 109, 0, "#ff6e2e");
     draw(
       id,
@@ -599,13 +605,14 @@ function scene(g) {
   }
   if (g.w[2])
     for (let p of orbs(g)) {
-      draw("glow", p.x, p.y, 60, 60, 0, "#b449ff");
+      const size = 32 + g.w[2] * 5;
+      draw("glow", p.x, p.y, size, size, 0, "#b449ff");
       draw(
         "flame",
         p.x,
         p.y,
-        g.w[2] === 6 ? 56 : 39,
-        g.w[2] === 6 ? 61 : 43,
+        g.w[2] === 6 ? 56 : 29 + 2 * g.w[2],
+        g.w[2] === 6 ? 61 : 33 + 2 * g.w[2],
         sin(t * 8) * 0.28,
       );
     }

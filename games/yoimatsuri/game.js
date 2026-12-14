@@ -126,7 +126,7 @@ function note(
 }
 let chain = 0,
   popAt = -1;
-function sound(id) {
+function sound(id, tier = 0) {
   if (id === "shrine") {
     note(125, 0.31, 0.42, "sine", 0, 46);
     [587, 880, 1175].forEach((f, i) =>
@@ -146,12 +146,20 @@ function sound(id) {
   if (id === "pop") {
     if (t - popAt < 0.085) return;
     popAt = t;
+    if (tier === 1 || tier === 2) {
+      note(370, 0.08 + 0.025 * tier, 0.06 * tier, "triangle", 0, 112);
+      return;
+    }
+    if (tier >= 4) {
+      note(124, 0.2 + 0.04 * tier, 0.32, "sine", 0, 38);
+      note(850, 0.18, 0.07, "triangle", 0.06, 275);
+    }
     note(187, 0.19, 0.24, "triangle", 0, 42);
     note(1200, 0.055, 0.045, "square", 0, 120);
     return;
   }
   if (id === "spell") {
-    note(900, 0.1, 0.05, "triangle", 0, 225);
+    note(900, 0.1, 0.02 + 0.007 * tier, "triangle", 0, 225);
     return;
   }
   if (id === "hurt") {
@@ -346,7 +354,7 @@ function guide() {
   page(
     "guide",
     back() +
-      '<h2>祭りの心得</h2><div class="rules"><b class="gold">一　指一本で８分生き残ろう</b><br>好きな場所をドラッグ。移動の跡が順に爆発！<br>赤い円と帯は敵の攻撃。光る前に外へ逃げよう。<br><b class="gold">二　青い結晶でレベルアップ</b><br>武器は５種、お守りは４種まで。図鑑で組み合わせを確認。<br>武器 Lv.5 と対応するお守りを揃え、ボスの宝箱で進化！<br><b class="gold">三　金の輪に入って助けを借りよう</b><br>屋台で回復、招で結晶回収、賽で少し待つとお守り。<br>神輿は青い輪の中で攻撃力＋40%。離れても２秒間有効！<br>撃破ゲージが満タンになると８秒間のフィーバー。</div>' +
+      '<h2>祭りの心得</h2><div class="rules"><b class="gold">一　指一本で８分生き残ろう</b><br>好きな場所をドラッグ。移動の跡が順に爆発！<br>赤い円と帯は敵の攻撃。光る前に外へ逃げよう。<br><b class="gold">二　青い結晶で強化（武器５種・お守り４種）</b><br>結晶は歩いて回収。Lv.4から近くの結晶を自動で吸引。<br>武器 Lv.5 と対応するお守りを揃え、ボスの宝箱で進化！<br><b class="gold">三　金の輪に入って助けを借りよう</b><br>屋台で回復、招で結晶回収、賽で少し待つとお守り。<br>神輿は青い輪の中で攻撃力＋40%。離れても２秒間有効！<br>撃破ゲージが満タンになると８秒間のフィーバー。</div>' +
       btn("select", "主役を選ぶ", "main"),
   );
 }
@@ -420,8 +428,7 @@ function start() {
   beat = 0;
   nextBeat = 0;
   countdown = 0;
-  for (let i = 0; i < 11; i++)
-    spawnEnemy(g, 0, at(g, 152 + rand(196), (i * tau) / 11));
+  openingWave(g);
   play();
 }
 function play() {
@@ -521,7 +528,10 @@ function choose() {
               (ev
                 ? "最大強化"
                 : i < 10
-                  ? (n ? boost[i] + "<br>" : "") +
+                  ? (n
+                      ? (i === 1 && n === 1 ? "威力と射程が上昇" : boost[i]) +
+                        "<br>"
+                      : "") +
                     (g.w[pair[i]]
                       ? "連携・" + combo[i]
                       : "進化 ＋ " + names[need[i]])
@@ -616,8 +626,11 @@ menu.onclick = (e) => {
   } else if (a.startsWith("take")) {
     upgrade(g, i);
     g.delay = 1.7;
+    const gainedPull = g.choice === 1 && g.level === 4;
     g.choice = 0;
-    if (g.w[i] === 6) {
+    if (gainedPull)
+      tell(g, "結晶の吸引を習得", "近くの結晶が集まるようになった", 1.8);
+    else if (g.w[i] === 6) {
       sound("fever");
       tell(g, evo[i], "奥義進化！");
       g.mag = 2.2;
@@ -881,7 +894,7 @@ function overlay() {
   box(W - 73, 34, 6, 24, "white", 1);
   if (fever) text("祭  " + Math.ceil(g.fever), W - 199, 98, 21, "#ffdb56");
   if (g.t > 6 && g.t < 16 && g.level === 1)
-    text("結晶に近づくと吸い寄せるよ", z, H - 52, 18);
+    text("爆発のあとに戻って、青い結晶を拾おう", z, H - 52, 18);
   if (g.until > t) {
     ctx.globalAlpha = Math.min(1, (g.until - t) * 3);
     text(g.notice, z, 107, 29, "#ffdf8e");
@@ -900,13 +913,13 @@ function overlay() {
       Y,
       12,
       -Math.PI / 2,
-      -Math.PI / 2 + tau * (1 - g.ignite / (g.hero === 2 ? 3.2 : 2.6)),
+      -Math.PI / 2 + tau * (1 - g.ignite / g.fusePeriod),
     );
     ctx.strokeStyle = "#ffcb44";
     ctx.lineWidth = 3;
     ctx.stroke();
   }
-  if (t < 6) text("青い結晶を集めて強化　◆　赤い予兆は外へ", z, H - 52, 18);
+  if (t < 6) text("敵を引きつけて、導火線でまとめて倒そう", z, H - 52, 18);
   if (g.w[0] || g.w[1] || g.w[2]) {
     let j = 0;
     g.w.slice(0, 10).forEach((n, i) => {
