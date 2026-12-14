@@ -356,3 +356,87 @@ h3 {
 .difficulty h3 {
   font-size: 1.55em;
 }
+#menu.cinema {
+  background: transparent;
+}
+.cinema button {
+  opacity: 0.78;
+  font-size: 0.73em;
+}
+#menu.festival {
+  background: linear-gradient(90deg, #080b2133, #110a2244, #080b2133);
+}
+.victory {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.41em;
+  padding: 0.86em 1.6em;
+  background: linear-gradient(145deg, #24163be8, #0d1533eb 58%, #4f172de6);
+  border: 1px solid #ffe19a;
+  outline: 1px solid #ebba665f;
+  outline-offset: -0.24em;
+  border-radius: 0.9em;
+  box-shadow: 0 0 40px #0b071c9c;
+  animation: enter 0.4s both;
+}
+.victory h2 {
+  line-height: 1.18;
+}
+.happy {
+  background: url(victory.webp) 0 100%/300% 200%;
+  width: 8.4em;
+  height: 8.4em;
+  animation: bob 2.6s ease-in-out infinite;
+  filter: drop-shadow(0 0 10px #ffbd5333);
+}
+.total {
+  font-size: 1.45em;
+  line-height: 1.1;
+  color: #ffe290;
+}
+.badge {
+  display: inline-block;
+  border: 1px solid #ffc56e;
+  border-radius: 0.25em;
+  background: #9d2935;
+  padding: 0.16em 0.5em;
+  color: #fff1ba;
+  font-size: 0.72em;
+  margin: 0 0.2em;
+}
+.keepsakes,
+.keepsake {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55em;
+}
+.keepsakes {
+  gap: 1em;
+}
+.keepsake {
+  flex-direction: column;
+  font-size: 0.69em;
+}
+.keepsake .icon.item {
+  display: block;
+  font-size: 1.8em;
+}
+.evolved {
+  color: #ffda70;
+}
+.evolved .icon.item {
+  border-color: #ffda62;
+  box-shadow: 0 0 0.45em #ffc54299;
+}
+#reward {
+  display: inline-block;
+  min-width: 2.2em;
+  font-variant-numeric: tabular-nums;
+}
+@media (min-aspect-ratio: 3/2) {
+  .victory {
+    font-size: 0.89em;
+  }
+}

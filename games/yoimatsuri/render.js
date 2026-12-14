@@ -481,61 +481,72 @@ function shrineAura(g, step) {
     power,
   );
 }
-function scene(g) {
+function scene(g, ending = null) {
   camX = g.x + rand(g.shake) - g.shake / 2;
   camY = g.y + rand(g.shake) - g.shake / 2;
   if (gl) gl.viewport(0, 0, world.width, world.height);
   else flat.setTransform(world.width / W, 0, 0, world.height / H, 0, 0);
   let t = g.t;
   street(g);
-  for (let p of g.drops) {
-    let w = p.value >= 3 ? 17 : g.level < 4 ? 15 + sin(t * 6 + p.x) : 12;
-    draw("glow", p.x, p.y, w * 2, w * 2, 0, "#38d9ff", 0.48);
-    draw("gem", p.x, p.y, w, w + 2);
-  }
-  for (let p of g.sites)
-    if (!(p.cool > t)) {
-      let r = p.id === 6 ? shrineRadius : 48,
-        s = [89, 48, 57, 41, 47, 44, 92, 74][p.id];
-      if (p.id === 6) {
-        const color = g.inShrine ? "#58ffe2" : "#53cbff";
-        draw(
-          "disc",
-          p.x,
-          p.y,
-          r * 2,
-          r * 2,
-          0,
-          color,
-          g.inShrine ? 0.23 : 0.14,
-        );
-        draw("ring", p.x, p.y, r * 2.08, r * 2.08, 0, color, 0.95);
-        for (let j = 0; j < 12; j++) {
-          let q = at(p, r, t * 0.55 + (j * tau) / 12);
-          draw("star", q.x, q.y, 13, 16, t, g.inShrine ? "#ffec87" : "#c3ffff");
-        }
-      } else draw("ring", p.x, p.y, r * 2, r * 2, 0, "#ffd575", 0.75);
-      draw("glow", p.x, p.y, s * 2, s * 2, 0, "#ffac30", 0.7);
-      draw(
-        [16, "招", 14, "吉", "賽", "筒", 19, 15][p.id],
-        p.x,
-        p.y - 10 + sin(t * 4) * 4,
-        s,
-        s,
-      );
+  if (ending === null || ending < 0.56) {
+    for (let p of g.drops) {
+      let w = p.value >= 3 ? 17 : g.level < 4 ? 15 + sin(t * 6 + p.x) : 12;
+      draw("glow", p.x, p.y, w * 2, w * 2, 0, "#38d9ff", 0.48);
+      draw("gem", p.x, p.y, w, w + 2);
     }
-  for (let i = 0; i < g.trail.length; i++) {
-    let p = g.trail[i],
-      q = g.trail[i + 1] || g;
-    line(p, q, 6, "#681e16");
-    line(p, q, 2, "#ffb136");
-    draw("star", p.x, p.y, 10, 10, t, "#ffea8d");
-    if (!i) draw("glow", p.x, p.y, 58, 58, 0, "#ff6329");
+    for (let p of g.sites)
+      if (!(p.cool > t)) {
+        let r = p.id === 6 ? shrineRadius : 48,
+          s = [89, 48, 57, 41, 47, 44, 92, 74][p.id];
+        if (p.id === 6) {
+          const color = g.inShrine ? "#58ffe2" : "#53cbff";
+          draw(
+            "disc",
+            p.x,
+            p.y,
+            r * 2,
+            r * 2,
+            0,
+            color,
+            g.inShrine ? 0.23 : 0.14,
+          );
+          draw("ring", p.x, p.y, r * 2.08, r * 2.08, 0, color, 0.95);
+          for (let j = 0; j < 12; j++) {
+            let q = at(p, r, t * 0.55 + (j * tau) / 12);
+            draw(
+              "star",
+              q.x,
+              q.y,
+              13,
+              16,
+              t,
+              g.inShrine ? "#ffec87" : "#c3ffff",
+            );
+          }
+        } else draw("ring", p.x, p.y, r * 2, r * 2, 0, "#ffd575", 0.75);
+        draw("glow", p.x, p.y, s * 2, s * 2, 0, "#ffac30", 0.7);
+        draw(
+          [16, "招", 14, "吉", "賽", "筒", 19, 15][p.id],
+          p.x,
+          p.y - 10 + sin(t * 4) * 4,
+          s,
+          s,
+        );
+      }
+    for (let i = 0; i < g.trail.length; i++) {
+      let p = g.trail[i],
+        q = g.trail[i + 1] || g;
+      line(p, q, 6, "#681e16");
+      line(p, q, 2, "#ffb136");
+      draw("star", p.x, p.y, 10, 10, t, "#ffea8d");
+      if (!i) draw("glow", p.x, p.y, 58, 58, 0, "#ff6329");
+    }
   }
   for (let e of g.en) {
     let w = [42, 48, 58, 61, 103, 105, 119, 134][e.i],
       f = sin(t * 6 + e.phase),
       s = e.hit > 0 ? 1.14 : 1;
+    if (ending !== null && scattering(e, w, ending)) continue;
     draw("disc", e.x, e.y + e.r * 0.9, w * 0.74, w * 0.26, 0, "#08051a", 0.51);
     draw(
       4 + e.i,
@@ -549,73 +560,75 @@ function scene(g) {
     if (e.ice > t) draw("ring", e.x, e.y, w, w, 0, "#9dffff");
     if (e.mark > t) draw("札", e.x, e.y - 20, 15, 19, 0.3);
   }
-  for (let p of g.danger) {
-    let a = limit(1 - (p.end - t) / 1.5, 0, 1);
-    if (p.a !== undefined) {
-      let q = at(p, p.r, p.a);
-      line(p, q, 52, "#ff264a", 0.4);
-      line(p, q, 3, "#ffded4");
-    } else {
-      draw("disc", p.x, p.y, p.r * 2, p.r * 2, 0, "#fa1e40", 0.32);
-      draw("disc", p.x, p.y, p.r * a * 2, p.r * a * 2, 0, "#ff4352", 0.6);
-      draw("ring", p.x, p.y, p.r * 2, p.r * 2, 0, "#ffd5bc");
+  if (ending === null || ending < 0.56) {
+    for (let p of g.danger) {
+      let a = limit(1 - (p.end - t) / 1.5, 0, 1);
+      if (p.a !== undefined) {
+        let q = at(p, p.r, p.a);
+        line(p, q, 52, "#ff264a", 0.4);
+        line(p, q, 3, "#ffded4");
+      } else {
+        draw("disc", p.x, p.y, p.r * 2, p.r * 2, 0, "#fa1e40", 0.32);
+        draw("disc", p.x, p.y, p.r * a * 2, p.r * a * 2, 0, "#ff4352", 0.6);
+        draw("ring", p.x, p.y, p.r * 2, p.r * 2, 0, "#ffd5bc");
+      }
     }
-  }
-  for (let f of g.fx) fireworks(f);
-  // Drifting embers rise more quickly as the festival reaches its climax.
-  for (let j = 0; j < (g.fever > 0 ? 68 : 24); j++) {
-    let X = (j * 191 + sin(t + j) * 24) % W,
-      Y = (j * 58 + t * (g.fever > 0 ? 100 : 26)) % H;
-    draw(
-      "star",
-      camX + X - W / 2,
-      camY + H / 2 - Y,
-      4,
-      7,
-      j,
-      "#ffc562",
-      0.55 + 0.35 * sin(t * 3 + j),
-    );
-  }
-  for (let s of g.shots) {
-    let id = [
-        0,
-        "札",
-        0,
-        "pinwheel",
-        0,
-        g.w[5] === 6 ? 13 : 12,
-        0,
-        3,
-        0,
-        "star",
-      ][s.i],
-      w = [0, 17 + g.w[1] * 2, 0, 39, 0, id === 13 ? 129 : 53, 0, 52, 0, 18][
-        s.i
-      ];
-    if (s.i === 3 && g.w[2]) draw("glow", s.x, s.y, 109, 109, 0, "#ff6e2e");
-    draw(
-      id,
-      s.x,
-      s.y,
-      (s.i === 7 || s.i === 5) && cos(s.a) < 0 ? -w : w,
-      w,
-      s.i === 3 ? t * 14 : s.i === 1 ? s.a + 1.57 : 0,
-    );
-  }
-  if (g.w[2])
-    for (let p of orbs(g)) {
-      const size = 32 + g.w[2] * 5;
-      draw("glow", p.x, p.y, size, size, 0, "#b449ff");
+    for (let f of g.fx) fireworks(f);
+    // Drifting embers rise more quickly as the festival reaches its climax.
+    for (let j = 0; j < (g.fever > 0 ? 68 : 24); j++) {
+      let X = (j * 191 + sin(t + j) * 24) % W,
+        Y = (j * 58 + t * (g.fever > 0 ? 100 : 26)) % H;
       draw(
-        "flame",
-        p.x,
-        p.y,
-        g.w[2] === 6 ? 56 : 29 + 2 * g.w[2],
-        g.w[2] === 6 ? 61 : 33 + 2 * g.w[2],
-        sin(t * 8) * 0.28,
+        "star",
+        camX + X - W / 2,
+        camY + H / 2 - Y,
+        4,
+        7,
+        j,
+        "#ffc562",
+        0.55 + 0.35 * sin(t * 3 + j),
       );
     }
+    for (let s of g.shots) {
+      let id = [
+          0,
+          "札",
+          0,
+          "pinwheel",
+          0,
+          g.w[5] === 6 ? 13 : 12,
+          0,
+          3,
+          0,
+          "star",
+        ][s.i],
+        w = [0, 17 + g.w[1] * 2, 0, 39, 0, id === 13 ? 129 : 53, 0, 52, 0, 18][
+          s.i
+        ];
+      if (s.i === 3 && g.w[2]) draw("glow", s.x, s.y, 109, 109, 0, "#ff6e2e");
+      draw(
+        id,
+        s.x,
+        s.y,
+        (s.i === 7 || s.i === 5) && cos(s.a) < 0 ? -w : w,
+        w,
+        s.i === 3 ? t * 14 : s.i === 1 ? s.a + 1.57 : 0,
+      );
+    }
+    if (g.w[2])
+      for (let p of orbs(g)) {
+        const size = 32 + g.w[2] * 5;
+        draw("glow", p.x, p.y, size, size, 0, "#b449ff");
+        draw(
+          "flame",
+          p.x,
+          p.y,
+          g.w[2] === 6 ? 56 : 29 + 2 * g.w[2],
+          g.w[2] === 6 ? 61 : 33 + 2 * g.w[2],
+          sin(t * 8) * 0.28,
+        );
+      }
+  }
   draw("disc", g.x, g.y + 15, 49, 17, 0, "#09081c", 0.7);
   let f = sin(g.step);
   if (g.bonus > 0) shrineAura(g, f);

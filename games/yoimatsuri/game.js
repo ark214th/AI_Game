@@ -1,9 +1,9 @@
 const $ = (id) => document.getElementById(id),
   world = $("world"),
   hud = $("hud"),
-  ctx = hud.getContext("2d"),
   menu = $("menu"),
   cover = $("cover");
+let ctx = hud.getContext("2d");
 let save = {
     gold: 0,
     best: 0,
@@ -46,8 +46,7 @@ let state = "load",
   nextBeat = 0,
   lastCoin = 0,
   scale = 1,
-  countdown = 0,
-  finalStart = 0;
+  countdown = 0;
 const modes = ["通常", "修羅", "無限"],
   sigils = [
     "花",
@@ -91,6 +90,16 @@ function audio() {
     master.connect(ac.destination);
   }
   if (ac.state !== "running") ac.resume().catch(() => {});
+}
+function resetMix() {
+  // Keep the user-activated AudioContext alive between gameplay and the show.
+  if (!ac) return;
+  master.disconnect();
+  master = ac.createGain();
+  master.gain.value = 0.36;
+  master.connect(ac.destination);
+  popAt = -1;
+  nextBeat = lastCoin = beat = 0;
 }
 function quiet() {
   if (ac) {
@@ -424,6 +433,11 @@ function shop(msg = "祭りコインは戦いのあとに獲得") {
   );
 }
 function start() {
+  if (show) {
+    quiet();
+    audio();
+    show = null;
+  }
   g = newRun(hero, mode, save.bought[0]);
   beat = 0;
   nextBeat = 0;
@@ -550,12 +564,13 @@ function choose() {
     "dim",
   );
 }
-function end() {
-  ctx.clearRect(0, 0, W, H);
-  clearInput();
+function award() {
+  if (g.income !== undefined) return;
+  g.record = g.kills > save.best;
   let win = g.result === "win",
     income =
       Math.floor(g.kills / 18) + g.gold + (win ? 70 : 0) + (g.yasha ? 50 : 0);
+  g.income = income;
   save.gold += income;
   save.best = Math.max(save.best, g.kills);
   if (win) save.clear++;
@@ -566,6 +581,12 @@ function end() {
     if (n === 6) save.book[i] = true;
   });
   persist();
+}
+function end() {
+  ctx.clearRect(0, 0, W, H);
+  clearInput();
+  award();
+  const income = g.income;
   page(
     "end",
     "<small>宵宮神社　◆　" +
@@ -573,11 +594,7 @@ function end() {
       "　◆　" +
       heroes[hero] +
       "</small><h2>" +
-      (win
-        ? "奉納大花火"
-        : g.result === "retire"
-          ? "祭りの記録"
-          : "今夜の記録") +
+      (g.result === "retire" ? "祭りの記録" : "今夜の記録") +
       "</h2>" +
       row(
         sprite(hero),
@@ -606,6 +623,15 @@ function end() {
 menu.onclick = (e) => {
   let a = e.target.closest("button")?.dataset.a;
   if (!a) return;
+  if (a === "skip") {
+    if (state === "final") {
+      resetMix();
+      audio();
+      sound("win");
+      winScreen();
+    }
+    return;
+  }
   audio();
   sound("pick");
   let i = Number(a.match(/\d+/)?.[0]);
@@ -698,6 +724,7 @@ function resize() {
   }
   ctx.setTransform(hud.width / W, 0, 0, hud.height / H, 0, 0);
   if (w < h && state === "play") pause();
+  if (state === "final" || (state === "end" && g?.result === "win")) return;
   if (g && art.road) {
     scene(g);
     overlay();
@@ -901,8 +928,7 @@ function overlay() {
     text(g.sub, z, 139, 17);
     ctx.globalAlpha = 1;
   }
-  if (t > 470 && mode !== 2)
-    text(Math.ceil(480 - t), z, l - 112, 45, "#ffdc82");
+  lastSeconds(480 - t);
   if (g.trail.length && g.fever <= 0) {
     let p = g.trail[0],
       X = z + p.x - g.x,
@@ -932,30 +958,9 @@ function overlay() {
     });
   }
 }
-function finale(t) {
-  ctx.clearRect(0, 0, W, H);
-  box(0, 0, W, H, "#070723b8", 0);
-  for (let j = 0; j < 12; j++) {
-    let age = t - 0.16 * j;
-    if (age < 0 || age > 1.6) continue;
-    let x = W * (0.12 + ((j * 37) % 76) / 100),
-      y = H * (0.15 + ((j * 19) % 50) / 100),
-      r = 150 * (1 - Math.exp(-age * 3));
-    ctx.globalAlpha = Math.min(1, 1.6 - age);
-    ctx.fillStyle = ["#ffde74", "#fd698e", "#74eafa"][j % 3];
-    for (let i = 0; i < 68; i++) {
-      let a = i * 2.4,
-        R = r * (0.56 + (0.44 * (i % 5)) / 4);
-      ctx.beginPath();
-      ctx.arc(x + cos(a) * R, y + sin(a) * R + age * age * 36, 3, 0, tau);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  }
-  text("奉 納 大 花 火", W / 2, H / 2, 58, "#ffde89");
-}
 function frame(now) {
-  let dt = Math.min(0.065, (now - prev) / 1000);
+  const elapsed = (now - prev) / 1000;
+  let dt = Math.min(0.065, elapsed);
   prev = now;
   if (state === "play") {
     let x = pad
@@ -980,26 +985,19 @@ function frame(now) {
     overlay();
     music();
     if (g.result) {
-      quiet();
+      resetMix();
       audio();
-      sound(g.result);
-      if (g.result === "win") {
-        state = "final";
-        finalStart = now;
-        countdown = 0;
-      } else end();
+      if (g.result === "win") beginShow();
+      else {
+        sound(g.result);
+        end();
+      }
     } else if (g.choice) {
       sound("level");
       choose();
     }
-  } else if (state === "final") {
-    if (now - finalStart >= countdown) {
-      sound("pop");
-      countdown += 235;
-    }
-    finale((now - finalStart) / 1000);
-    if (now - finalStart > 2950) end();
-  }
+  } else if (state === "final") playShow(elapsed);
+  else if (state === "end" && g?.result === "win") resultSky(elapsed);
   requestAnimationFrame(frame);
 }
 world.addEventListener("webglcontextlost", (e) => {
