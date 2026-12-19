@@ -1,3 +1,4 @@
+import {Software} from './software.mjs'
 import {model} from './models.mjs'
 import {pos,id,hash,key,valid} from './world.mjs'
 export const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
@@ -69,7 +70,9 @@ export class Renderer{
  constructor(canvas){
   this.canvas=canvas
   const gl=this.gl=canvas.getContext('webgl2',{alpha:false,antialias:true,preserveDrawingBuffer:false})
-  if(!gl)throw Error('WebGL 2 が つかえません')
+  this.cam={x:29.5,y:4.7,z:33,a:.42,e:.65,zoom:.79}
+  this.dirty=true
+  if(!gl){this.software=new Software(canvas);return}
   const prog=this.program=gl.createProgram()
   for(const [kind,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
    const s=gl.createShader(kind);gl.shaderSource(s,src);gl.compileShader(s)
@@ -95,8 +98,7 @@ export class Renderer{
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,this.depth,0)
   gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);gl.bindFramebuffer(gl.FRAMEBUFFER,null)
   gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)
-  this.cam={x:29.5,y:4.7,z:33,a:.42,e:.65,zoom:.79}
-  this.dirty=true
+
  }
  sync(w,h){
   const c=this.cam
@@ -133,7 +135,7 @@ export class Renderer{
  }
  build(m,cut){
   const data=[],c=this.cam,range=this.range(),bounds=this.bounds=[],gl=this.gl
-  this.built=[c.x,c.z,range];this.lights=[];this.smoke=[];this.fruit=[]
+  this.built=[c.x,c.z,range];this.lights=[];this.smoke=[];this.fruit=[];this.water=[]
   const opaque=i=>i>0&&i<=36&&i!==5
   for(let [k,v] of m){
    const [x,y,z]=pos(k),i=id(v)
@@ -141,6 +143,7 @@ export class Renderer{
    if(opaque(i)&&y<cut&&opaque(id(m.get(k+4096)))&&x&&x<63&&z&&z<63&&[1,-1,64,-64].every(t=>opaque(id(m.get(k+t)))))continue
    const boxes=model(v,i<=16?Math.floor(hash(x,z)*12):0)
    this.add(data,boxes,x+.5,y,z+.5)
+   if(i===5)this.water.push([x,y,z])
    if(i===49)this.smoke.push([x+.5,y+1.3,z+.5])
    if([47,64,94,110,106].includes(i))this.lights.push([x+.5,y+(i===94?2:.65),z+.5])
    if(i===113||i===114)this.fruit.push([x,y,z])
@@ -148,7 +151,8 @@ export class Renderer{
    else for(let [a,b,d,w,h,t] of boxes)bounds.push([k,x+.5+a,y+b,z+.5+d,w,h,t])
   }
   this.count=data.length/11
-  gl.bindBuffer(gl.ARRAY_BUFFER,this.static);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW)
+  if(this.software)this.scene=new Float32Array(data)
+  else{gl.bindBuffer(gl.ARRAY_BUFFER,this.static);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW)}
   this.dirty=false;this.cast=true;this.cut=cut
  }
  range(){return Math.min(66,Math.ceil(Math.hypot(this.w,this.h/this.s)/this.unit*.5+10))}
@@ -162,6 +166,7 @@ export class Renderer{
  render(m,cut,t,env,actors,ghost,grid){
   let gl=this.gl,U=this.uniform,c=this.cam
   if(this.dirty||cut!==this.cut||Math.hypot(this.built[0]-c.x,this.built[1]-c.z)>5||this.range()>this.built[2]+2)this.build(m,cut)
+  if(this.software)return this.software.render(this,t,env,actors,ghost,grid)
   gl.uniform1f(U.clock,t)
   if(this.cast){
    gl.uniform3f(U.lightCenter,c.x,3,c.z)

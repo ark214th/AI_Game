@@ -66,3 +66,19 @@ test('projection, picking and inverse projection agree at two screen sizes after
   assert.deepEqual(r.pick(...uv),{k:33,n:[0,1,0]})
  }
 })
+test('software path keeps terrain depth while actors move and supports cutaways',()=>{
+ const prev=globalThis.document
+ const ctx={createImageData:(w,h)=>({data:new Uint8Array(w*h*4)}),putImageData(){},drawImage(){}}
+ try{
+  globalThis.document={createElement:()=>({getContext:()=>ctx})}
+  const r=new Renderer({getContext:type=>type==='2d'?ctx:null}),m=generate()
+  r.sync(320,240)
+  const draw=(cut,actors=[])=>r.render(m,cut,1,{rain:0,dark:0,sunset:0},actors,[],false)
+  draw(31);const before=r.software.pixels.slice(),data=[]
+  assert.ok(new Set(before).size>100)
+  r.add(data,actor(6,1,false),29.5,3,34.5)
+  draw(31,data);assert.ok(before.some((v,i)=>v!==r.software.pixels[i]))
+  draw(31);assert.deepEqual(before,r.software.pixels)
+  draw(3);assert.ok(before.some((v,i)=>v!==r.software.pixels[i]))
+ }finally{globalThis.document=prev}
+})
