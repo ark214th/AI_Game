@@ -1,14 +1,14 @@
 import {key,pos,id,rot,tint,code,valid,items,categories,group,paint,plan,pass,walkable,hash,turn,nearest} from './world.mjs'
 import {Town,places,distance} from './life.mjs'
-import {Renderer,clamp} from './render.mjs'
+import {Renderer,clamp} from './render.mjs?v=223'
 import {model,actor,folk} from './models.mjs'
-import {$,icon,btn,tile,thumbs,thumbnail} from './ui.mjs'
+import {$,icon,btn,tile,thumbs,thumbnail} from './ui.mjs?v=223'
 const view=$('view'),fx=$('fx'),ctx=fx.getContext('2d'),pi=Math.PI
 let renderer
 try{renderer=new Renderer(view)}catch(e){$('boot').textContent=e.message;throw e}
 const cam=renderer.cam,initial={...cam},storage='komorebi.v1.',names=['こもれび','あおぞら','ほしぞら']
 let w,h,scale,t=0,last=0,slot=0,town,building=false,cut=31,cat=7,selection=133,swatch=0,angle=0,tool='put',style='line',height=1,follow=false,inside=false
-let recent=[133,8,11,14,47,93,113],pending=null,source=null,drag=null,pinch=null,goalMark=null
+let recent=[133,138,8,11,14,47,93],pending=null,source=null,drag=null,pinch=null,goalMark=null
 let audio=null,sound=true,beat=0,nextBeat=0,dirty=false,saveAt=0,messageTimer,autopause=false
 const pointers=new Map(),puffs=[]
 const circle=(act,art,label,cls='')=>btn(act,art,label,cls,true)
@@ -79,7 +79,7 @@ function clock(){
 }
 function task(){
  if(!town.visited.has('talk'))return ['どうぶつと はなそう','どうぶつを タップ']
- if(!town.visited.has('bridge'))return ['かわに はしを かけよう','つくる → せっけいず → はし']
+ if(!town.visited.has('bridge')&&town.map.get(key(35,2,34))===5)return ['かわに はしを かけよう','つくる → せっけいず → はし']
  let j=[2,4,3,5,6,0,1].find(j=>!town.known.has(j))
  if(j!==undefined)return [places[j][0]+'を つくろう','てちょうで つくりかたを みる']
  return ['みんなの まちが できた！','きねんに しゃしんを とろう']
@@ -145,7 +145,7 @@ function towns(){
 function choose(v){
  selection=v;cat=items[id(v)].cat;swatch=tint(v);angle=rot(v);tool='put';recent=[v,...recent.filter(t=>id(t)!==id(v))].slice(0,7);source=pending=null
  if(!building){building=true;follow=false}
- if(id(v)>=133)cut=31
+ if(id(v)>=133){cut=31;cam.y=4.7}
  close();bar()
  if(id(v)>=133)notify('おきたい ばしょを タップしてね')
 }
@@ -209,7 +209,14 @@ function onAction(act){
  if(op==='rotate')return rotate()
  if(op==='slice')return panel('みえる たかさ','layers','<p>うえを かくして おへやを つくろう。じめんは 3だんめ。</p><div class="row">'+button('cut:31','すべて',cut===31)+button('cut:3','おへや',cut===3)+Array.from({length:31},(_,i)=>button('cut:'+i,''+(i+1),i===cut)).join('')+'</div>')
  if(op==='cut'){cut=j;cam.y=clamp(j===31?4.7:j+.8,2,31);pending=null;close();return bar()}
- if(op==='confirm'){if(pending){commit(pending.entries,pending.origin);pending=source=null;prompt();chime()}return}
+ if(op==='confirm'){
+  if(pending){
+   const focusPoint=pending.origin
+   commit(pending.entries,focusPoint);pending=source=null;prompt();chime()
+   if(id(selection)!==138)cam.y=clamp(focusPoint[1]+2,2,31)
+  }
+  return
+ }
  if(op==='cancel'){pending=source=null;return prompt()}
  if(op==='undo'||op==='redo'){
   pending=source=null

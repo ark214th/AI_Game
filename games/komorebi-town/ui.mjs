@@ -1,6 +1,6 @@
 import {model,actor} from './models.mjs'
 import {items,id} from './world.mjs'
-import {rgb} from './render.mjs'
+import {rgb} from './render.mjs?v=223'
 const glyph={
  leaf:'M20 3C7 2 1 8 5 17C14 22 22 16 20 3ZM3 22L15 9M9 16L9 11M12 13H16',
  close:'M6 6L18 18M6 18L18 6',plus:'M4 12H20M12 4V20',minus:'M4 12H20',
