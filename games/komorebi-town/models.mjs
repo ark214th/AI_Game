@@ -1,4 +1,4 @@
-import {id,rot,tint,items,paint,hash,turn,plan} from './world.mjs?v=224'
+import {id,rot,tint,items,paint,hash,turn,plan} from './world.mjs?v=225'
 const wood='a86037',honey='e89a4c',cream='fff3c9',snow='fffdf0',dark='593b36',iron='395263',red='e94f43',green='4da653',leaf='91d249',blue='80dce9',gold='ffca36',rose='ff988c'
 export const cache=new Map()
 export function model(v,variant=0){

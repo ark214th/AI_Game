@@ -1,13 +1,13 @@
-import {N,L,isPlan,ford,plot,route,canStand,key,pos,id,rot,tint,code,valid,items,categories,group,paint,plan,pass,walkable,hash,turn,nearest} from './world.mjs?v=224'
-import {Town,places,distance} from './life.mjs?v=224'
-import {Renderer,clamp} from './render.mjs?v=224'
-import {model,actor,folk} from './models.mjs?v=224'
-import {$,icon,btn,tile,thumbs,thumbnail} from './ui.mjs?v=224'
+import {N,L,isPlan,ford,plot,river,route,canStand,key,pos,id,rot,tint,code,valid,items,categories,group,paint,plan,pass,walkable,hash,turn,nearest} from './world.mjs?v=225'
+import {Town,places,distance} from './life.mjs?v=225'
+import {Renderer,clamp} from './render.mjs?v=225'
+import {model,actor,folk} from './models.mjs?v=225'
+import {$,icon,btn,tile,thumbs,thumbnail} from './ui.mjs?v=225'
 const view=$('view'),fx=$('fx'),ctx=fx.getContext('2d'),pi=Math.PI
 let renderer
 try{renderer=new Renderer(view)}catch(e){$('boot').textContent=e.message;throw e}
-import {controls,jump} from './motion.mjs?v=224'
-import {room,blueprint,snap,stroke,stretch,repaintRoom,decor,tables,small} from './build.mjs?v=224'
+import {controls,jump} from './motion.mjs?v=225'
+import {room,blueprint,snap,stroke,stretch,repaintRoom,decor,tables,small} from './build.mjs?v=225'
 const cam=renderer.cam,storage='komorebi.v2.',names=['こもれび','あおぞら','ほしぞら','こもれび','あおぞら','ほしぞら']
 let w,h,scale,t=0,last=0,slot=0,town,building=false,cut=31,cat=3,selection=11,tool='put',style='line',follow=true,inside=null,title=true
 let recent=[],pending=null,drag=null,pinch=null,goalMark=null,anchor=null,picked=null,stack=null,zoom=.93
@@ -73,7 +73,7 @@ function preview(){
  const saved=read(slot)
  $('start').innerHTML=btn('start','play',saved?'つづきから':'はじめる')+btn('town','home','まちを えらぶ')
  show('title',true);show('hud',false)
- Object.assign(cam,{x:34,y:6,z:52,zoom:.55,e:.48,a:.41})
+ Object.assign(cam,{x:33.5,y:9.1,z:51,zoom:.45,e:.48,a:.41})
 }
 function load(s,empty=false){
  if(town&&!title)save(true)
@@ -227,7 +227,10 @@ function enterBuild(){
  resetTouch();building=true;follow=false;tool='put';style='line';cut=31
  recent=inside?[...furniture]:[...palette];selection=recent[0];cat=items[selection].cat
  if(inside){cam.x=(inside.left+inside.right+1)/2;cam.z=(inside.back+inside.front+1)/2;cam.y=inside.y+.3;cam.e=.89;cam.a=.12;cam.zoom=.85}
- else{cam.e=.75;cam.zoom=.84}
+ else{
+  cam.e=.75;cam.zoom=.84
+  if(town.stage>=4&&!town.visited.has('stack'))notify('おなじ ところを トントン！ なぞると ならぶよ',3500)
+ }
  clearSelection();renderer.sync(w,h);bar()
 }
 function leaveBuild(){
@@ -240,7 +243,7 @@ function tourAction(stage){
  close()
  if(stage===4&&building){leaveBuild();notify('つくる で つみきを ならべてみよう！')}
  if(stage===0){enterBuild();notify('かぐを えらんで ゆかを タップ')}
- if(stage===1){if(building)leaveBuild();cam.a=0;notify('ひだりの まるを したへ すべらせよう')}
+ if(stage===1){if(building)leaveBuild();cam.a=0;renderer.sync(w,h);notify('ひだりの まるを したへ すべらせよう')}
  if(stage===2||stage===3){
   if(!building)enterBuild()
   let dest=stage===2?ford:plot
@@ -372,7 +375,7 @@ function progress(entries,origin){
    guide={stage:1,at:t+.6}
   }else if(town.decor.size===1)notify('あと ひとつ！ すきな かぐを おこう')
  }
- if(!town.empty&&!town.settled&&entries.some(([k,v])=>v&&walkable(id(v))&&Math.abs((k&255)-55)<15)){
+ if(!town.empty&&!town.settled&&entries.some(([k,v])=>(!v||walkable(id(v)))&&Math.abs((k&255)-river(k>>8&255))<=4)){
   const bear=town.people[2],goal=nearest(m,52,3,55)
   if(route(m,bear.k,goal)){
    town.settled=true;town.visited.add('bridge')
@@ -470,7 +473,7 @@ function beginBuild(d){
    d.first=renderer.plane(x,y,d.plane);d.entries=strokeAt(d,x,y)
   }
  }
- if(tool==='put')d.timer=setTimeout(()=>lift(d),360)
+ if(tool==='put'&&(o>=47||o>8&&town.changes.has(k)))d.timer=setTimeout(()=>lift(d),360)
 }
 function wantsContext(i,o){return o>=47&&!(small(i)&&tables(o))&&!(o>=122&&o<=129)&&style!=='replace'}
 function buildMove(d,x,y){
@@ -509,6 +512,9 @@ function buildEnd(d){
  if(tool==='put'&&v){
   if(id(v)<=46){
    stack={u:d.x,v:d.y,k,time:t};setHandles(entries.filter(e=>e[1]))
+   if(!town.visited.has('stack')&&entries.length>1){
+    town.visited.add('stack');notify('きいろの ↑ を ひっぱって かべに しよう！',3100)
+   }
   }else{picked=k;contexts()}
  }
 }
@@ -615,7 +621,7 @@ view.addEventListener('pointerup',e=>{
  drag=null
 })
 view.addEventListener('pointercancel',resetTouch)
-view.addEventListener('wheel',e=>{e.preventDefault();cam.zoom=clamp(cam.zoom*Math.exp(-e.deltaY*.001),.38,1.96);zoom=cam.zoom;renderer.sync(w,h)},{passive:false})
+view.addEventListener('wheel',e=>{e.preventDefault();cam.zoom=clamp(cam.zoom*Math.exp(-e.deltaY*.001),.38,1.96);if(!building)zoom=inside?cam.zoom/1.1:cam.zoom;renderer.sync(w,h)},{passive:false})
 $('grip').addEventListener('pointerdown',e=>{
  const b=e.target.closest('button');if(!b||!anchor)return
  $('grip').setPointerCapture(e.pointerId)
@@ -672,6 +678,9 @@ $('belt').addEventListener('pointerup',e=>{
 })
 $('belt').addEventListener('pointercancel',()=>{trayDrag=null;resetTouch()})
 $('belt').addEventListener('wheel',e=>{if($('tray'))$('tray').scrollLeft+=e.deltaX+e.deltaY},{passive:true})
+$('pointer').addEventListener('click',()=>{
+ if(!building&&town.stage===2&&!shared()){guide=false;story(2)}
+})
 document.addEventListener('contextmenu',e=>e.preventDefault())
 document.addEventListener('click',e=>{
  const b=e.target.closest('button')
@@ -708,8 +717,9 @@ function position(el,k,up){
 }
 function hints(){
  if(title)return
- const goal=town.stage===1?[40,3,52]:town.stage===2?ford:town.stage===3&&building?plot:null
- show('pointer',!!goal&&!pending)
+ const goal=town.stage===1?[40,3,52]:town.stage===2?ford:null
+ show('pointer',!!goal&&!pending&&!building)
+ $('pointer').dataset.stage=town.stage
  if(goal&&!pending){
   const [x,y,z]=goal,[a,b]=renderer.screen(x+.5,y+.8,z+.5),el=$('pointer')
   const text=town.stage===1?'でぐち':town.stage===2?'はし':'おうち'
@@ -717,7 +727,7 @@ function hints(){
   el.style.left=clamp(a,82,w-82)+'px';el.style.top=(clamp(b,110,h-95)+Math.sin(t*4)*5)+'px'
  }
  if(!building){
-  const hint=['「つくる」で かぐを おこう','ひだりの まるで ドアへ あるこう','かわの そばで「つくる」','ポルの おうちを つくろう'][town.stage]
+  const hint=['「つくる」で かぐを おこう','ひだりの まるで ドアへ あるこう','「はし」の しるしを タップしてね','ポルの おうちを つくろう'][town.stage]
   show('hint',!!hint);if(hint)$('hint').textContent=hint
   const label=nearby?.name||'しらべる',b=$('actions').querySelector('[data-do=act]')
   if(b.getAttribute('aria-label')!==label){b.innerHTML=icon('heart')+label;b.setAttribute('aria-label',label)}
@@ -875,7 +885,7 @@ function move(dt){
 }
 function frame(now){
  requestAnimationFrame(frame)
- let dt=last?Math.min(.1,(now-last)/1000):0;last=now
+ let dt=last?Math.min(.16,(now-last)/1000):0;last=now
  if(shared())return
  t+=dt
  if(title){renderWorld(light());return}

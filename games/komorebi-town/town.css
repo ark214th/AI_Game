@@ -174,5 +174,12 @@ small{display:block;font-size:11px;color:#947a55;line-height:1.6}
 #tools button{border-radius:50%;padding:0;min-height:var(--u)}
 #notice{pointer-events:none}
 #pointer{pointer-events:none}
+#pointer[data-stage="2"]{pointer-events:auto;cursor:pointer;padding:9px}
+#pointer span,#pointer b{background:#ffdc55;color:#59371c;text-shadow:none}
+#pointer span{border:2px solid #fff4cb;box-shadow:0 3px 7px #53331936;font-size:15px}
+#pointer b{border-right:2px solid #fff4cb;border-bottom:2px solid #fff4cb}
+#belt .tile.on{animation:chooseToy .2s ease-out}
+@keyframes chooseToy{from{transform:translateY(0) scale(.91)}70%{transform:translateY(-12px) scale(1.1)}}
+@media(prefers-reduced-motion:reduce){#belt .tile.on,#sign,#sheet{animation:none}}
 #title~#modal{z-index:4}
 #rotate{z-index:12}

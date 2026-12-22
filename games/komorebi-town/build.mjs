@@ -1,4 +1,4 @@
-import {N,L,key,pos,id,rot,tint,code,valid,plan,turn,isRoof,walkable} from './world.mjs?v=224'
+import {N,L,key,pos,id,rot,tint,code,valid,plan,turn,isRoof,walkable} from './world.mjs?v=225'
 export const small=i=>[60,61,63,74,75,76,80,81,82,83,88,110].includes(i)
 export const tables=i=>[54,84,73].includes(i)
 export const decor=i=>i>=53&&i<=92||i>=144
@@ -16,11 +16,21 @@ export function room(m,k){
   if(isRoof(i)||walls(i)){roof=true;break}
  }
  if(!roof)return null
+ // Follow the lower or upper landing through a stairwell.
+ const under=m.get(k-L)
+ if(id(under)===38){
+  const [dx,dz]=turn(0,1,rot(under))
+  let a=x,b=z,h=y-1
+  while(h>0&&id(m.get(key(a,h,b)))===38){a+=dx;b+=dz;h--}
+  if(y-h<=4){x=a;z=b;y=h+1}
+ }
  // Find the wall along each axis. Interior decoration never changes the floor.
  const edge=(a,b)=>{
   for(let l=1;l<=28;l++){
    const u=x+a*l,v=z+b*l
-   if(!valid(u,y,v)||walls(id(m.get(key(u,y,v))))||!m.get(key(u,y-1,v)))return a?u:v
+   if(!valid(u,y,v)||walls(id(m.get(key(u,y,v)))))return a?u:v
+   const floor=key(u,y-1,v)
+   if(!m.get(floor)&&![1,2,3].some(n=>id(m.get(floor-n*L))===38))return a?u:v
   }
   return (a?x:z)+(a||b)*28
  }

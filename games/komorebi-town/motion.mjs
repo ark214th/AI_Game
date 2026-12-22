@@ -1,4 +1,4 @@
-import {N,L,key,pos,id,step,pass,canStand} from './world.mjs?v=224'
+import {N,L,key,pos,id,step,pass,canStand} from './world.mjs?v=225'
 const approach=(v,target,rate)=>v+(target-v)*rate
 export function jump(p){
  if(p.air||p.action==='sleep'||p.action==='seat')return false

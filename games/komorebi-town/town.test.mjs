@@ -1,15 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {key,pos,id,code,items,plan,route,canStand,generate} from './world.mjs?v=224'
-import {Town,decode,encode} from './life.mjs?v=224'
-import {model,actor} from './models.mjs?v=224'
-import {Renderer} from './render.mjs?v=224'
+import {key,pos,id,code,items,plan,route,canStand,generate} from './world.mjs?v=225'
+import {Town,decode,encode} from './life.mjs?v=225'
+import {model,actor} from './models.mjs?v=225'
+import {Renderer} from './render.mjs?v=225'
 
 function stamp(a,type,x,z,r=0){
  a.change(plan(type,r).map(([dx,dy,dz,v])=>[key(x+dx,3+dy,z+dz),v]))
 }
-import {controls,jump} from './motion.mjs?v=224'
-import {room,stretch,snap,stroke,blueprint,repaintRoom} from './build.mjs?v=224'
+import {controls,jump} from './motion.mjs?v=225'
+import {room,stretch,snap,stroke,blueprint,repaintRoom} from './build.mjs?v=225'
 test('a bridge connects Pol and a second bridge shortens the route',()=>{
  const a=new Town(),start=a.people[2].k,target=key(52,3,55)
  const path=()=>route(a.map,start,target)
@@ -122,4 +122,16 @@ test('putting a bed under the player keeps them inside, on the same floor',()=>{
  assert.notEqual(a.player.k,before)
  assert.equal(pos(a.player.k)[1],3)
  assert.ok(room(a.map,a.player.k))
+})
+test('the room cutaway stays open all the way up a two-storey staircase',()=>{
+ const a=new Town(null,0,true)
+ stamp(a,143,40,46)
+ const path=route(a.map,key(40,3,47),key(40,7,47))
+ assert.ok(path)
+ for(let k of path){
+  const r=room(a.map,k)
+  assert.equal(r.right-r.left,13)
+  assert.equal(r.front-r.back,11)
+  assert.ok(r.y===3||r.y===7)
+ }
 })

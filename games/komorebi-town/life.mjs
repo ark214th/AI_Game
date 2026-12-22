@@ -1,5 +1,5 @@
-import {Landscape,L,N,ford,key,pos,id,rot,code,valid,pass,walkable,canStand,nearest,route,generate,step} from './world.mjs?v=224'
-import {folk} from './models.mjs?v=224'
+import {Landscape,L,N,ford,key,pos,id,rot,code,valid,pass,walkable,canStand,nearest,route,generate,step} from './world.mjs?v=225'
+import {folk} from './models.mjs?v=225'
 export const places=[
  ['おうち',55,[54,58,53,57],'sleep','ふかふかの ベッド！'],
  ['パンや',78,[77],'bread','やきたて ほかほか！'],
