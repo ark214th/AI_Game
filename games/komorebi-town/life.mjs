@@ -1,5 +1,5 @@
-import {key,pos,id,rot,code,valid,pass,walkable,canStand,nearest,route,generate,step} from './world.mjs'
-import {folk} from './models.mjs'
+import {Landscape,L,N,ford,key,pos,id,rot,code,valid,pass,walkable,canStand,nearest,route,generate,step} from './world.mjs?v=224'
+import {folk} from './models.mjs?v=224'
 export const places=[
  ['おうち',55,[54,58,53,57],'sleep','ふかふかの ベッド！'],
  ['パンや',78,[77],'bread','やきたて ほかほか！'],
@@ -9,7 +9,7 @@ export const places=[
  ['おんがく',92,[67,90,91],'dance','いっしょに うたおう！'],
  ['はなぞの',100,[122,123,124,125,126,127],'dance','いい かおりだね']
 ]
-export const distance=(a,b)=>Math.abs(a%64-b%64)+Math.abs((a>>6)%64-(b>>6)%64)+Math.abs((a>>12)-(b>>12))
+export const distance=(a,b)=>Math.abs((a&255)-(b&255))+Math.abs((a>>8&255)-(b>>8&255))+Math.abs((a>>16)-(b>>16))
 export const decode=s=>{
  const m=new Map()
  for(let j=0;j<s.length;j+=3)m.set(s.charCodeAt(j)+(s.charCodeAt(j+1)<<15),s.charCodeAt(j+2))
@@ -20,29 +20,43 @@ export function encode(m){
  for(let [k,v] of m)str+=String.fromCharCode(k&32767,k>>15,v)
  return str
 }
-export function floorY(m,k){return (k>>12)-1+step(id(m.get(k-4096)))}
+export function floorY(m,k){return (k>>16)-1+step(id(m.get(k-L)))}
 export function person(n,k){
  const [x,y,z]=pos(k)
  return {n,k,x:x+.5,y,z:z+.5,angle:.42,path:[],wait:2+n*1.8,action:'',speak:'',timer:0}
 }
+const fromOld=k=>key(k&63,k>>12,(k>>6)&63)
+export function migrate(data){
+ const edits=new Map(),old=decode(data.map)
+ for(let z=0;z<64;z++)for(let x=0;x<64;x++)for(let y=0;y<3;y++)edits.set(key(x,y,z),0)
+ for(let [k,v] of old)edits.set(fromOld(k),v)
+ return {...data,version:2,seed:0,empty:true,legacy:true,stage:5,edits:encode(edits),
+  player:fromOld(data.player??0),picked:Object.fromEntries(Object.entries(data.picked||{}).map(([k,v])=>[fromOld(+k),v]))}
+}
 export class Town{
  constructor(data,seed=0,empty=false){
-  this.map=data?decode(data.map):generate(seed,empty)
+  if(data?.map&&!data.version)data=migrate(data)
+  this.seed=data?.seed??seed;this.empty=data?.empty??empty;this.legacy=!!data?.legacy
+  this.map=generate(this.seed,this.empty)
+  this.changes=decode(data?.edits||'')
+  for(let [k,v] of this.changes)if(v)this.map.set(k,v);else this.map.delete(k)
+  this.stage=data?.stage??(this.empty?5:0);this.decor=new Set(data?.decor||[])
+  this.settled=!!data?.settled
   this.time=data?.time??9;this.rain=data?.rain??false;this.auto=data?.auto??true
   this.shirt=data?.shirt??5;this.fruit=data?.fruit||0;this.picked=data?.picked||{}
   this.known=new Set(data?.known||[]);this.visited=new Set(data?.visited||[]);this.events=[]
-  this.edits=[];this.redos=[];this.people=[];this.guests=data?.guests??2
-  this.player=person(6,data?.player??key(29,3,34));this.people.push(this.player)
+  this.edits=[];this.redos=[];this.people=[];this.guests=data?.guests??2;this.spawns=data?.spawns
+  this.player=person(6,data?.player??key(40,3,47));this.people.push(this.player)
   this.survey()
   this.events=[]
  }
- save(){return {map:encode(this.map),time:this.time,rain:this.rain,auto:this.auto,shirt:this.shirt,fruit:this.fruit,picked:this.picked,guests:this.guests,known:[...this.known],visited:[...this.visited],player:this.player.k}}
+ save(){return {version:2,seed:this.seed,legacy:this.legacy,empty:this.empty,edits:encode(this.changes),stage:this.stage,settled:this.settled,decor:[...this.decor],spawns:this.people.slice(1).map(p=>p.k),time:this.time,rain:this.rain,auto:this.auto,shirt:this.shirt,fruit:this.fruit,picked:this.picked,guests:this.guests,known:[...this.known],visited:[...this.visited],player:this.player.k}}
  survey(){
   const m=this.map,all=[]
-  for(let [k,v] of m)if(id(v)>=53)all.push({k,i:id(v)})
+  for(let k of m.props)all.push({k,i:id(m.get(k))})
   this.sites=[];this.rest=[];this.fun=[]
   places.forEach(([name,anchor,options,act,msg],j)=>{
-   for(let a of all)if(a.i===anchor&&all.some(b=>options.includes(b.i)&&distance(a.k,b.k)<=5&&Math.abs((a.k>>12)-(b.k>>12))<=1)){
+   for(let a of all)if(a.i===anchor&&all.some(b=>options.includes(b.i)&&distance(a.k,b.k)<=5&&Math.abs((a.k>>16)-(b.k>>16))<=1)){
     if(j!==0&&this.sites.some(s=>s.j===j&&distance(a.k,s.k)<=4))continue
     this.sites.push({...a,name,act,msg,j})
     if(!this.known.has(j)){this.known.add(j);this.events.push(name+'が できたよ！')}
@@ -53,12 +67,13 @@ export class Town{
    if([67,90,91,101,102,103,100].includes(a.i))this.fun.push({...a,act:'dance',msg:'たのしいね♪'})
   }
   const beds=this.sites.filter(s=>!s.j).length
-  this.guests=Math.min(6,Math.max(this.guests,beds+1,new Set(this.sites.map(s=>s.j)).size))
+  this.guests=Math.min(6,Math.max(this.guests,beds+(this.empty?1:0),new Set(this.sites.map(s=>s.j)).size))
   while(this.people.length<=this.guests){
-   let n=this.people.length-1,[x,z]=[[27,34],[30,32],[31,34],[28,35],[27,35],[30,35]][n]
-   this.people.push(person(n,nearest(m,x,3,z)));this.events.push(folk[n][0]+'が あそびに きたよ！')
+   let n=this.people.length-1,[x,z]=(this.legacy?[[27,34],[30,32],[31,34],[28,35],[27,35],[30,35]]:[[38,46],[59,55],[43,56],[39,55],[42,54],[39,54]])[n]
+   this.people.push(person(n,this.spawns?.[n]??nearest(m,x,3,z)));this.events.push(folk[n][0]+'が あそびに きたよ！')
   }
   for(let p of this.people){
+   if(p.n===6&&canStand(m,...pos(p.k))&&!p.action)continue
    p.path=[];p.goal=null;p.action='';p.last=null;p.carry=p.snack=null
    if(!canStand(m,...pos(p.k)))p.k=nearest(m,...pos(p.k))
    if(p.k<0)continue
@@ -69,10 +84,10 @@ export class Town{
  change(entries,history=true){
   const delta=[]
   for(let [k,v] of new Map(entries)){
-   if(k<4096||k>=131072)continue
+   if(k<L||k>=L*32)continue
    const old=this.map.get(k)||0
    if(old===v)continue
-   delta.push([k,old,v]);if(v)this.map.set(k,v);else this.map.delete(k)
+   delta.push([k,old,v]);this.changes.set(k,v);if(v)this.map.set(k,v);else this.map.delete(k)
   }
   if(!delta.length)return false
   if(history){this.edits.push(delta);if(this.edits.length>60)this.edits.shift();this.redos=[]}
@@ -127,12 +142,12 @@ export class Town{
   let wish=folk[p.n][4],night=this.time>20||this.time<6
   p.snack=null
   if(p.carry){
-   for(let g of [...this.rest].sort((a,b)=>distance(a.k,p.k)-distance(b.k,p.k))){
+   for(let g of [...this.rest].filter(g=>distance(g.k,p.k)<50).sort((a,b)=>distance(a.k,p.k)-distance(b.k,p.k))){
     if(!this.people.some(o=>o!==p&&o.last===g.k)&&this.send(p,g)){p.last=g.k;return}
    }
    p.carry=null
   }
-  const pool=[...this.sites,...this.rest,...this.fun]
+  const pool=[...this.sites,...this.rest,...this.fun].filter(g=>distance(g.k,p.k)<66)
   let prev=p.last
   if(Math.random()<.86||!prev){
    let ranked=pool.map(g=>[g,Math.random()*5+(g.name===wish?2:0)+(night&&g.j===0?9:0)+(this.rain&&g.j===2?3:0)-(prev===g.k?9:0)-distance(p.k,g.k)*.08+(!prev&&p.n===1&&g.j===1?10:0)]).sort((a,b)=>b[1]-a[1])
@@ -148,6 +163,8 @@ export class Town{
   if(this.auto)this.time=(this.time+dt*.04167)%24
   for(let p of this.people){
    if(p.k<0)continue
+   if(p.n===1&&!this.empty&&!this.settled&&this.stage<3){p.timer-=dt;continue}
+   if(p.n===0&&this.stage<2){p.timer-=dt;continue}
    p.timer-=dt;p.wait-=dt
    if(p.path.length){
     const k=p.path[0],[u,h,v]=pos(k),dx=u+.5-p.x,dz=v+.5-p.z,dist=Math.hypot(dx,dz)

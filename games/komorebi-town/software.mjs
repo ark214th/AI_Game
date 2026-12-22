@@ -66,7 +66,7 @@ export class Software {
   }
  }
  render(r,t,env,actors,ghost,grid){
-  const ratio=Math.min(1.35,Math.sqrt(1300000/(r.w*r.h)))
+  const ratio=Math.min(1.35,Math.sqrt((r.moving?410000:1300000)/(r.w*r.h)))
   const w=Math.round(r.w*ratio),h=Math.round(r.h*ratio)
   if(this.w!==w||this.h!==h)this.resize(w,h)
   const tag=[...Object.values(r.cam),Math.round(env.dark*32),Math.round(env.sunset*32),env.rain,grid].join(',')

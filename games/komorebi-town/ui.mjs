@@ -1,7 +1,15 @@
-import {model,actor} from './models.mjs'
-import {items,id} from './world.mjs'
-import {rgb} from './render.mjs?v=223'
+import {model,actor} from './models.mjs?v=224'
+import {items,id} from './world.mjs?v=224'
+import {rgb} from './render.mjs?v=224'
 const glyph={
+ up:'M5 12L12 5L19 12M12 5V21',
+ jump:'M4 19Q12 22 20 19M6 9L12 3L18 9M12 3V16',
+ hand:'M7 13V5A1.5 1.5 0 0 1 10 5V11V3A1.5 1.5 0 0 1 13 3V11V5A1.5 1.5 0 0 1 16 5V12V8A1.5 1.5 0 0 1 19 8V15Q19 22 13 22Q9 22 7 19L3 14Q2 10 7 13Z',
+ copy:'M8 8H20V21H8ZM4 15H3V3H15V5',
+ palette:'M12 21A9 9 0 1 1 21 11Q21 15 17 15H14Q12 15 14 18Q15 21 12 21ZM7 11V12M10 7V8M15 7V8M17 10V11',
+ box:'M3 8L12 4L21 8L12 12ZM3 8V17L12 21L21 17V8M12 12V21M8 6L17 10V14',
+ play:'M7 4L20 12L7 20Z',
+
  leaf:'M20 3C7 2 1 8 5 17C14 22 22 16 20 3ZM3 22L15 9M9 16L9 11M12 13H16',
  close:'M6 6L18 18M6 18L18 6',plus:'M4 12H20M12 4V20',minus:'M4 12H20',
  sun:'M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6 6M18 18L19 19M5 19L6 18M18 6L19 5',

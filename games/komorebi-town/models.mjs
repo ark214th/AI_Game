@@ -1,4 +1,4 @@
-import {id,rot,tint,items,paint,hash,turn,plan} from './world.mjs'
+import {id,rot,tint,items,paint,hash,turn,plan} from './world.mjs?v=224'
 const wood='a86037',honey='e89a4c',cream='fff3c9',snow='fffdf0',dark='593b36',iron='395263',red='e94f43',green='4da653',leaf='91d249',blue='80dce9',gold='ffca36',rose='ff988c'
 export const cache=new Map()
 export function model(v,variant=0){
@@ -147,6 +147,14 @@ export function model(v,variant=0){
  else if(i===129){for(let j=-1;j<=1;j++)b(j*3,0,j,2,j?3:5,2,j?green:leaf,2)}
  else if(i===130){slab(0,15,6,7);slab(5,16,2,8,wood);for(let j=-1;j<=1;j++)plant(j*5,6,0,j?red:gold)}
  else if(i===131||i===132){ball(0,2,0,i===131?12:7,C);slab(6,3,7,3,green)}
+ else if(i===144){
+  b(0,0,-7,14,12,2,wood);b(0,1,-5.9,12,10,.4,'99d9ed');b(-3,7,-5.5,3,3,.5,gold)
+  b(1,1,-5.3,10,4,.4,green);b(-2,1,-5,8,2,.5,leaf);b(2,4,-5,4,3,.5);b(2,3,-4.8,1,2,.5,cream)
+ }else if(i===145||i===146){
+  slab(0,16,.55,16);slab(.55,14,.1,14,cream);slab(.65,12,.1,12)
+  if(i===145)for(let z of [-4,0,4])b(0,.75,z,12,.1,2,cream)
+  else{for(let x of [-3,3])for(let z of [-3,3])b(x,.75,z,4,.1,4,snow);slab(.8,4,.1,4,gold)}
+ }
  else for(let [x,y,z,t] of plan(i,R,tint(v)))for(let [a,l,d,...rest] of model(t))boxes.push([a+x,l+y,d+z,...rest])
  cache.set(k,boxes);return boxes
 }
@@ -159,14 +167,15 @@ export const folk=[
  ['ルッカ','e97c39','629cd1','おはなが いっぱい さいたら いいな','はなぞの'],
  ['わたし','ffcf96','38af9e']
 ]
-export function actor(n,t,walking,shirt,action=''){
+export function actor(n,t,walking,shirt,action='',motion=null){
  const [,fur,coat]=folk[n],c=shirt||coat,human=n===6,ear=n===0?7:n===3||n===5?4:3
- const a=[],hop=walking?Math.abs(Math.sin(t*8))*.11:Math.sin(t*3)*.015
+ const phase=motion?.stride??t*8,air=motion?.air||0
+ const a=[],hop=walking?Math.abs(Math.sin(phase))*.13:Math.sin(t*3)*.022
  const b=(x,y,z,w,h,d,col)=>a.push([x/12,(y+h/2)/12+hop,z/12,w/12,h/12,d/12,col,0])
  for(let s of [-1,1]){
-  const swing=walking?Math.sin(t*8)*s:0
+  const swing=air?s:walking?Math.sin(phase)*s:0
   b(2*s,Math.max(0,swing),swing*2+(action==='seat'?3:0),3,3,3,human?wood:fur)
-  b(4*s,3+swing+(action==='dance'?3+Math.sin(t*8):0),-swing*2,2,4,3,fur)
+  b(4*s,3+swing+(action==='dance'?4+Math.sin(t*17):air?4:0),-swing*2,2,4,3,fur)
  }
  b(0,2,0,7,6,6,c);b(0,6,0,8,1,6,cream);b(0,3,3,.9,2,.5,gold)
  b(0,8,0,12,8,9,fur);b(0,7,0,10,10,8,fur);b(0,9,0,10,6,10,fur)
@@ -194,5 +203,48 @@ export function actor(n,t,walking,shirt,action=''){
  if(action==='book')for(let j of [-1,1]){b(j*2,4,5,4,3,1,red);b(j*2,7,5,3,.5,1,cream)}
  if(action==='tea')b(2,5,5,3,3,3,cream)
  if(action==='rain'){b(5,4,2,.5,20,.5,iron);for(let j=0;j<3;j++)b(0,23+j,0,19-j*4,1,19-j*4,c)}
+ if(motion)for(let box of a){
+  box[0]+=(box[1]-.2)*(motion.lean||0)
+  box[2]+=box[1]*(motion.speed||0)*.024
+  const scale=1-(motion.squash||0)*.72
+  box[1]*=scale;box[4]*=scale
+ }
  return a
+}
+// Edge details and mounting offsets are derived from neighbours, never saved.
+export function connected(m,k,v,x,z,far=false){
+ const i=id(v),t=rot(v),c=paint[tint(v)]||items[i].col
+ const below=id(m.get(k-65536))
+ if(far&&i===1)return [[0,.5,0,1,1,1,'a4d961',4]]
+ let boxes=model(v,i<=16?Math.floor(hash(x,z)*12):0)
+ if(i===48)return boxes
+ if(below===54||below===84||below===73){
+  const off=below===54?-.25:below===84?-.1875:-.28
+  if(i>=53)return boxes.map(([a,b,...rest])=>[a,b+off,...rest])
+ }
+ if([61,62].includes(i)&&[12,14,15,10,11].includes(id(m.get(k+[ -256,-1,256,1 ][t])))){
+  const [a,b]=turn(0,-.32,t);return boxes.map(([u,y,w,...rest])=>[u+a,y,w+b,...rest])
+ }
+ if(![6,7,40,84,95,96,130].includes(i))return boxes
+ const links=[256,1,-256,-1].map((d,j)=>((j!==1||x<255)&&(j!==3||x>0))&&id(m.get(k+d))===i)
+ const ext=(j,y,l,w,h,d,col)=>{
+  const [a,b]=turn(0,l,j);boxes.push([a,y,b,j%2?d:w,h,j%2?w:d,col,0])
+ }
+ if(i===95||i===96){
+  if(!links.some(Boolean))return boxes
+  boxes=[[0,.39,0,.2,.78,.2,c,0]]
+  links.forEach((yes,j)=>{if(yes)for(let y of [.23,.56])ext(j,y,.26,.13,.13,.52,c)})
+ }else if(i===6||i===7){
+  boxes=boxes.slice();links.forEach((yes,j)=>{if(!yes)ext(j,1.007,.46,1,.016,.08,i===6?'d9ad6c':'b6aa98')})
+ }else if(i===40){
+  boxes=[[0,.5,0,t%2?.15:1,1,t%2?1:.15,c,3]]
+  for(let side of [-1,1]){
+   if(id(m.get(k+side*65536))!==40)boxes.push([0,.5+.47*side,0,t%2?.19:1,.06,t%2?1:.19,cream,0])
+   if(id(m.get(k+side*(t%2?256:1)))!==40)boxes.push([t%2?0:.47*side,.5,t%2?.47*side:0,t%2?.19:.07,1,t%2?.07:.19,cream,0])
+  }
+ }else{
+  boxes=boxes.slice()
+  links.forEach((yes,j)=>{if(yes)ext(j,i===84?.78:.34,.3,i===84?.99:.46,.09,.42,i===84?cream:wood)})
+ }
+ return boxes
 }

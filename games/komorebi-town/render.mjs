@@ -1,6 +1,7 @@
-import {Software} from './software.mjs'
-import {model} from './models.mjs'
-import {pos,id,hash,key,valid} from './world.mjs'
+import {Software} from './software.mjs?v=224'
+import {hidden} from './build.mjs?v=224'
+import {model,connected} from './models.mjs?v=224'
+import {N,L,pos,id,hash,key,valid} from './world.mjs?v=224'
 export const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
 const vs=`#version 300 es
 precision highp float;
@@ -117,6 +118,7 @@ export class Renderer{
   const [x,z]=this.plane(u,v,0),o=[x,0,z],d=[this.sin*this.t/this.s,1,this.cos*this.t/this.s]
   let hi=-Infinity,hit
   for(const [k,X,Y,Z,W,H,D] of this.bounds){
+   if(Math.abs(X-x-Y*d[0])>W*.5+Math.abs(d[0])*H*.5||Math.abs(Z-z-Y*d[2])>D*.5+Math.abs(d[2])*H*.5)continue
    const p=[X,Y,Z],sz=[W,H,D];let lo=-Infinity,max=Infinity,side
    for(let j=0;j<3;j++){
     let delta=p[j]-o[j],r=sz[j]/2
@@ -135,13 +137,15 @@ export class Renderer{
  }
  build(m,cut){
   const data=[],c=this.cam,range=this.range(),bounds=this.bounds=[],gl=this.gl
-  this.built=[c.x,c.z,range];this.lights=[];this.smoke=[];this.fruit=[];this.water=[]
+  this.doors=[];this.built=[c.x,c.z,range];this.lights=[];this.smoke=[];this.fruit=[];this.water=[]
   const opaque=i=>i>0&&i<=36&&i!==5
-  for(let [k,v] of m){
+  for(let [k,v] of (m.around?m.around(c.x,c.z,range):m)){
    const [x,y,z]=pos(k),i=id(v)
-   if(y>cut||Math.abs(x-c.x)>range||Math.abs(z-c.z)>range)continue
-   if(opaque(i)&&y<cut&&opaque(id(m.get(k+4096)))&&x&&x<63&&z&&z<63&&[1,-1,64,-64].every(t=>opaque(id(m.get(k+t)))))continue
-   const boxes=model(v,i<=16?Math.floor(hash(x,z)*12):0)
+   if(y>cut||Math.abs(x-c.x)>range||Math.abs(z-c.z)>range||hidden(this.room,x,y,z,c))continue
+   if(this.omit?.has(k))continue
+   if(i===48){this.doors.push([x,y,z,v]);bounds.push([k,x+.5,y+1,z+.5,1,2,1]);continue}
+   if(opaque(i)&&(!this.room||y<this.room.y-1)&&y<cut&&opaque(id(m.get(k+L)))&&x&&x<255&&z&&z<255&&[1,-1,N,-N].every(t=>opaque(id(m.get(k+t)))))continue
+   const boxes=connected(m,k,v,x,z,Math.abs(x-c.x)+Math.abs(z-c.z)>20)
    this.add(data,boxes,x+.5,y,z+.5)
    if(i===5)this.water.push([x,y,z])
    if(i===49)this.smoke.push([x+.5,y+1.3,z+.5])
@@ -155,7 +159,7 @@ export class Renderer{
   else{gl.bindBuffer(gl.ARRAY_BUFFER,this.static);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW)}
   this.dirty=false;this.cast=true;this.cut=cut
  }
- range(){return Math.min(66,Math.ceil(Math.hypot(this.w,this.h/this.s)/this.unit*.5+10))}
+ range(){return Math.min(66,Math.ceil(Math.hypot(this.w,this.h/this.s)/this.unit*.5+7))}
  draw(buffer,n){
   if(!n)return
   const gl=this.gl
@@ -165,7 +169,7 @@ export class Renderer{
  }
  render(m,cut,t,env,actors,ghost,grid){
   let gl=this.gl,U=this.uniform,c=this.cam
-  if(this.dirty||cut!==this.cut||Math.hypot(this.built[0]-c.x,this.built[1]-c.z)>5||this.range()>this.built[2]+2)this.build(m,cut)
+  if(this.dirty||cut!==this.cut||Math.hypot(this.built[0]-c.x,this.built[1]-c.z)>5||this.range()>this.built[2]+2||this.range()<this.built[2]-6)this.build(m,cut)
   if(this.software)return this.software.render(this,t,env,actors,ghost,grid)
   gl.uniform1f(U.clock,t)
   if(this.cast){
