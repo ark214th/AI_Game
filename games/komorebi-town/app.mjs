@@ -1,3 +1,4 @@
+import {bindButtons} from './buttons.mjs?v=226'
 import {N,L,isPlan,ford,plot,river,route,canStand,key,pos,id,rot,tint,code,valid,items,categories,group,paint,plan,pass,walkable,hash,turn,nearest} from './world.mjs?v=225'
 import {Town,places,distance} from './life.mjs?v=225'
 import {Renderer,clamp} from './render.mjs?v=225'
@@ -11,7 +12,7 @@ import {room,blueprint,snap,stroke,stretch,repaintRoom,decor,tables,small} from 
 const cam=renderer.cam,storage='komorebi.v2.',names=['こもれび','あおぞら','ほしぞら','こもれび','あおぞら','ほしぞら']
 let w,h,scale,t=0,last=0,slot=0,town,building=false,cut=31,cat=3,selection=11,tool='put',style='line',follow=true,inside=null,title=true
 let recent=[],pending=null,drag=null,pinch=null,goalMark=null,anchor=null,picked=null,stack=null,zoom=.93
-let padTouch=null,lookTouch=null,guide=false,handle=null,nearby=null,autoAngle=true,lastNote=-1,notes=0,roomKey='',lastClick=0,quietUntil=0
+let padTouch=null,lookTouch=null,guide=false,handle=null,nearby=null,autoAngle=true,lastNote=-1,notes=0,roomKey='',quietUntil=0
 const keys=new Set(),animations=new Map(),doors=new Map()
 const palette=[11,14,21,24,27,47,48,6,95,113,130,138,133,141]
 const furniture=[55,54,53,57,145,74,63,56,64,80,81,76,144,67]
@@ -173,7 +174,7 @@ function panel(title,glyph,content,head=''){
  $('sheet').innerHTML='<div class="line"><h2>'+icon(glyph)+title+'</h2>'+circle('close','close','とじる','close')+'</div>'+head+'<div class="scroll">'+content+'</div>'
  show('modal',true);thumbs($('sheet'))
 }
-function close(){show('modal',false);last=0}
+function close(){buttons.reset();show('modal',false);last=0}
 function catalog(){
  panel('おもちゃばこ','box','<div id="catalog">'+group(cat).map(i=>tile(i,id(selection)===i)).join('')+'</div>',
  '<div id="tabs">'+categories.map((s,j)=>button('cat:'+j,s,cat===j)).join('')+'</div>')
@@ -288,6 +289,7 @@ function onAction(act){
   const [x,y,z]=pos(p.k);Object.assign(p,{x:x+.5,y,z:z+.5,action:'',air:0,vx:0,vz:0})
   close();focus(x,y,z,true);changed();return
  }
+ if(op==='bridge'){if(!building&&town.stage===2&&!shared()){guide=false;story(2)}return}
  if(op==='guide'){guide=false;return story(town.stage)}
  if(op==='tour')return tourAction(j)
  if(op==='skip'){town.stage=5;close();if(building)leaveBuild();town.people[2].wait=1;info();changed();return}
@@ -551,6 +553,7 @@ function releasePad(){
  Object.assign($('pad').style,{left:'',top:'',bottom:''});$('pad').firstElementChild.style.transform=''
 }
 function resetTouch(){
+ backdropTouch=null;buttons.reset()
  if(drag?.lift)renderer.dirty=true
  clearTimeout(drag?.timer);releasePad();keys.clear();pointers.clear();trayDrag=null;drag=pinch=lookTouch=handle=null
 }
@@ -568,7 +571,7 @@ function padMove(x,y){
  $('pad').firstElementChild.style.transform='translate('+d.dx*d.rad+'px,'+d.dz*d.rad+'px)'
 }
 view.addEventListener('pointerdown',e=>{
- if(shared()||title)return
+ if(shared()||title||trayDrag||handle)return
  unlock()
  const x=e.clientX,y=e.clientY,p=e.pointerId
  view.setPointerCapture(p)
@@ -610,7 +613,8 @@ view.addEventListener('pointermove',e=>{
 })
 view.addEventListener('pointerup',e=>{
  if(padTouch?.id===e.pointerId)return releasePad()
- pointers.delete(e.pointerId);if(!pointers.size)pinch=null
+ if(!pointers.delete(e.pointerId))return
+ if(!pointers.size)pinch=null
  if(!drag)return
  if(building)buildEnd(drag)
  else if(!drag.moved){
@@ -620,15 +624,21 @@ view.addEventListener('pointerup',e=>{
  }
  drag=null
 })
-view.addEventListener('pointercancel',resetTouch)
+view.addEventListener('pointercancel',e=>{
+ if(padTouch?.id===e.pointerId)return releasePad()
+ if(!pointers.delete(e.pointerId))return
+ if(drag?.lift)renderer.dirty=true
+ clearTimeout(drag?.timer);drag=null
+ if(!pointers.size)pinch=null
+})
 view.addEventListener('wheel',e=>{e.preventDefault();cam.zoom=clamp(cam.zoom*Math.exp(-e.deltaY*.001),.38,1.96);if(!building)zoom=inside?cam.zoom/1.1:cam.zoom;renderer.sync(w,h)},{passive:false})
 $('grip').addEventListener('pointerdown',e=>{
- const b=e.target.closest('button');if(!b||!anchor)return
+ const b=e.target.closest('button');if(!b||!anchor||handle||drag||trayDrag)return
  $('grip').setPointerCapture(e.pointerId)
- handle={axis:+b.dataset.axis,x:e.clientX,y:e.clientY,steps:0,entries:[]}
+ handle={id:e.pointerId,axis:+b.dataset.axis,x:e.clientX,y:e.clientY,steps:0,entries:[]}
 })
 $('grip').addEventListener('pointermove',e=>{
- if(!handle||!anchor)return
+ if(handle?.id!==e.pointerId||!anchor)return
  const axis=handle.axis,dy=e.clientY-handle.y,dx=e.clientX-handle.x
  const dir=axis===0?[renderer.cos,renderer.sin*renderer.s]:[-renderer.sin,renderer.cos*renderer.s]
  let step=axis===1?-dy/Math.max(.5,renderer.t):(dx*dir[0]+dy*dir[1])/(dir[0]**2+dir[1]**2)
@@ -637,7 +647,8 @@ $('grip').addEventListener('pointermove',e=>{
  handle.steps=steps;handle.entries=stretch(town.map,anchor.base,axis,steps,cut)
  knock(id(selection));notify(Math.abs(steps)+(axis===1?' だん':' マス'),500)
 })
-$('grip').addEventListener('pointerup',()=>{
+$('grip').addEventListener('pointerup',e=>{
+ if(handle?.id!==e.pointerId)return
  if(handle?.entries.length){
   const e=handle.entries;commit(e)
   if(e[0][1]){
@@ -648,19 +659,21 @@ $('grip').addEventListener('pointerup',()=>{
  }else notify('やじるしを ひっぱってね')
  handle=null
 })
-$('grip').addEventListener('pointercancel',resetTouch)
+$('grip').addEventListener('pointercancel',e=>{if(handle?.id===e.pointerId)handle=null})
 let trayDrag
 $('belt').addEventListener('pointerdown',e=>{
  const el=e.target.closest('.tile')
- if(!el)return
+ if(!el||trayDrag||drag||handle)return
  const tray=$('tray')
- trayDrag={value:+el.dataset.do.split(':')[1],x:e.clientX,y:e.clientY,scroll:tray.scrollLeft}
- el.setPointerCapture(e.pointerId)
+ trayDrag={id:e.pointerId,value:+el.dataset.do.split(':')[1],x:e.clientX,y:e.clientY,scroll:tray.scrollLeft}
 })
 $('belt').addEventListener('pointermove',e=>{
- if(!trayDrag)return
+ if(trayDrag?.id!==e.pointerId)return
  const d=trayDrag,dx=e.clientX-d.x,dy=e.clientY-d.y
- if(!d.mode&&Math.hypot(dx,dy)>9)d.mode=dy<-6&&-dy>Math.abs(dx)*.65?'drop':'slide'
+ if(!d.mode&&Math.hypot(dx,dy)>12){
+  buttons.cancel(e.pointerId)
+  d.mode=dy<-6&&-dy>Math.abs(dx)*.65?'drop':'slide'
+ }
  if(d.mode==='slide')$('tray').scrollLeft=d.scroll-dx
  if(d.mode==='drop'){
   if(!drag){selection=d.value;tool='put';style='line';clearSelection();drag={tray:true,value:d.value};pluck(9)}
@@ -668,26 +681,35 @@ $('belt').addEventListener('pointermove',e=>{
  }
 })
 $('belt').addEventListener('pointerup',e=>{
+ if(trayDrag?.id!==e.pointerId)return
  const d=trayDrag;trayDrag=null
- if(!d?.mode)return
- lastClick=performance.now()+260
  if(d.mode==='drop'){
   if(e.clientY<$('belt').getBoundingClientRect().top)buildEnd(drag)
   drag=null;bar()
  }
 })
-$('belt').addEventListener('pointercancel',()=>{trayDrag=null;resetTouch()})
+function cancelTray(e){
+ if(trayDrag?.id!==e.pointerId)return
+ trayDrag=null
+ if(drag?.tray){drag=null;bar()}
+}
+$('belt').addEventListener('pointercancel',cancelTray)
+$('belt').addEventListener('lostpointercapture',cancelTray)
 $('belt').addEventListener('wheel',e=>{if($('tray'))$('tray').scrollLeft+=e.deltaX+e.deltaY},{passive:true})
-$('pointer').addEventListener('click',()=>{
- if(!building&&town.stage===2&&!shared()){guide=false;story(2)}
-})
+const buttons=bindButtons(document,onAction)
 document.addEventListener('contextmenu',e=>e.preventDefault())
-document.addEventListener('click',e=>{
- const b=e.target.closest('button')
- if(b?.dataset.do){if(b.classList.contains('tile')&&performance.now()<lastClick)return;onAction(b.dataset.do)}
- else if(e.target===$('modal'))close()
+// A delayed click from the opener must not dismiss the new panel.
+let backdropTouch=null
+$('modal').addEventListener('pointerdown',e=>{
+ backdropTouch=e.target===$('modal')&&e.button===0?e.pointerId:null
 })
+$('modal').addEventListener('pointerup',e=>{
+ if(e.pointerId===backdropTouch&&e.target===$('modal'))close()
+ backdropTouch=null
+})
+$('modal').addEventListener('pointercancel',()=>{backdropTouch=null})
 window.addEventListener('keydown',e=>{
+ if(e.code==='Space'&&e.target?.closest?.('button,a')&&e.target.matches(':focus-visible'))return
  if(e.key==='Escape'){if(!$('modal').hidden)close();else if(building)leaveBuild();return}
  if(title||shared())return
  unlock();keys.add(e.code)
