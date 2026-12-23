@@ -2,9 +2,9 @@
 // instanced boxes with an orthographic depth buffer, caching the still scenery.
 export class Software {
  constructor(canvas){
-  this.ctx=canvas.getContext('2d',{alpha:false})
+  this.ctx=canvas.getContext('2d',{alpha:true})
   this.temp=document.createElement('canvas')
-  this.buf=this.temp.getContext('2d',{alpha:false})
+  this.buf=this.temp.getContext('2d',{alpha:true})
  }
  resize(w,h){
   this.w=this.temp.width=w;this.h=this.temp.height=h
@@ -69,7 +69,7 @@ export class Software {
    this.face(x+bx*p,y+by*p,z+bz*p,ax,ay,az,0,dy,dz,color(p?.84:.95),alpha)
   }
  }
- render(r,t,env,actors,ghost,grid){
+ render(r,t,env,actors,ghost,grid,[near,far]){
   const ratio=Math.min(1.35,Math.sqrt((r.moving?410000:1300000)/(r.w*r.h)))
   const w=Math.round(r.w*ratio),h=Math.round(r.h*ratio)
   if(this.w!==w||this.h!==h)this.resize(w,h)
@@ -104,7 +104,22 @@ export class Software {
    this.backdrop.set(this.pixels)
    for(const [data,opacity] of layers)this.boxes(r,data,env,false,opacity)
   }
+  // Undo the camera pitch to recover horizontal distance from pixel row
+  // and the depth buffer. Canvas ImageData uses straight alpha.
+  if(near<256){
+   const step=r.s/(r.unit*w/r.w)
+   for(let y=0;y<h;y++){
+    const row=(h*.5-y-.5)*step
+    for(let j=y*w,end=j+w;j<end;j++){
+     const d=row-this.depth[j]*r.t
+     if(d<=near)continue
+     const f=Math.min(1,(d-near)/(far-near))
+     this.image.data[4*j+3]=255*(1-f*f*(3-2*f))
+    }
+   }
+  }
   this.buf.putImageData(this.image,0,0)
+  this.ctx.clearRect(0,0,r.canvas.width,r.canvas.height)
   this.ctx.drawImage(this.temp,0,0,r.canvas.width,r.canvas.height)
  }
 }

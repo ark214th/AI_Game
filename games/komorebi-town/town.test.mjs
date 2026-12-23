@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {key,pos,id,code,items,plan,route,canStand,generate} from './world.mjs?v=225'
 import {Town,decode,encode} from './life.mjs?v=225'
 import {model,actor} from './models.mjs?v=225'
-import {Renderer} from './render.mjs?v=228'
+import {Renderer} from './render.mjs?v=229'
 
 function stamp(a,type,x,z,r=0){
  a.change(plan(type,r).map(([dx,dy,dz,v])=>[key(x+dx,3+dy,z+dz),v]))
@@ -102,7 +102,7 @@ test('projection, picking and inverse projection agree at two screen sizes after
 })
 test('software path keeps terrain depth while actors move and supports cutaways',()=>{
  const prev=globalThis.document
- const ctx={createImageData:(w,h)=>({data:new Uint8Array(w*h*4)}),putImageData(){},drawImage(){}}
+ const ctx={createImageData:(w,h)=>({data:new Uint8Array(w*h*4)}),putImageData(){},drawImage(){},clearRect(){}}
  try{
   globalThis.document={createElement:()=>({getContext:()=>ctx})}
   const r=new Renderer({getContext:type=>type==='2d'?ctx:null}),m=generate()
@@ -226,4 +226,32 @@ test('find the real room when the camera is outside the roof, reject an open pla
  }
  m.set(key(37,4,48),48)
  assert.deepEqual(roomAtView(m,cam),{left:35,right:39,back:46,front:48,y:4})
+})
+
+test('low camera shows sky behind the upper wall, including after a turn',()=>{
+ const prev=globalThis.document
+ const ctx={createImageData:(w,h)=>({data:new Uint8Array(w*h*4)}),putImageData(){},drawImage(){},clearRect(){}}
+ try{
+  globalThis.document={createElement:()=>({getContext:()=>ctx})}
+  const r=new Renderer({getContext:type=>type==='2d'?ctx:null})
+  const env={rain:0,dark:0,sunset:0}
+  Object.assign(r.cam,{x:40.5,y:4.02,z:54.5,e:.32,zoom:.92})
+  for(const [a,x,z] of [[0,40,45],[Math.PI/2,31,54]]){
+   r.cam.a=a;r.sync(320,150);r.dirty=true
+   const m=new Map([[key(x,5,z),14]])
+   const [u,v]=r.screen(x+.5,5.5,z+.5)
+   const alpha=()=>{
+    const sw=r.software
+    return sw.pixels[Math.floor(v*sw.h/r.h)*sw.w+Math.floor(u*sw.w/r.w)]>>>24
+   }
+   assert.ok(v>0&&v<.27*r.h)
+   r.render(m,31,1,env,[],[],false,.27)
+   assert.equal(alpha(),255)
+   m.clear();r.dirty=true
+   r.render(m,31,1,env,[],[],false,.27)
+   assert.equal(alpha(),0)
+   r.render(m,31,1,env,[],[],false)
+   assert.equal(alpha(),255)
+  }
+ }finally{globalThis.document=prev}
 })

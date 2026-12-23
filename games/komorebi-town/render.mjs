@@ -1,4 +1,4 @@
-import {Software} from './software.mjs?v=228'
+import {Software} from './software.mjs?v=229'
 import {nearSides,roomLayer} from './build.mjs?v=228'
 import {model,connected} from './models.mjs?v=225'
 import {N,L,pos,id,hash,key,valid} from './world.mjs?v=225'
@@ -16,7 +16,7 @@ uniform vec4 view;
 uniform vec2 size;
 uniform float clock,shadow;
 out vec3 color,world,normal,light;
-out float mat,height;
+out float mat,height,distanceXZ;
 void main(){
  float a=attr.y;
  mat2 rot=mat2(cos(a),-sin(a),sin(a),cos(a));
@@ -29,12 +29,14 @@ void main(){
  if(shadow>.5){gl_Position=vec4(light,1.);return;}
  q=world-center;
  float d=dot(view.yx,q.xz);
+ distanceXZ=-d;
  gl_Position=vec4(dot(vec2(view.x,-view.y),q.xz)*size.x,(q.y*view.w-d*view.z)*size.y,-(d*view.w+q.y*view.z)/100.,1.);
 }`
 const fs=`#version 300 es
 precision highp float;
 in vec3 color,world,normal,light;
-in float mat,height;
+in float mat,height,distanceXZ;
+uniform vec2 horizon;
 uniform highp sampler2D depthMap;
 uniform float clock,dark,rain,sunset,alpha,grid,shadow;
 out vec4 outColor;
@@ -64,13 +66,15 @@ void main(){
   vec2 e=abs(fract(world.xz)-.5);
   col=mix(col,vec3(.22,.37,.3),.23*(1.-smoothstep(.0,.022,min(e.x,e.y))));
  }
- outColor=vec4(col,alpha);
+ // Premultiplied coverage depends on horizontal distance, never roof height.
+ float cover=1.-smoothstep(horizon.x,horizon.y,distanceXZ);
+ outColor=vec4(col*cover,alpha*cover);
 }`
 export const rgb=c=>{let n=parseInt(c,16);return [(n>>16)/255,((n>>8)&255)/255,(n&255)/255]}
 export class Renderer{
  constructor(canvas){
   this.canvas=canvas
-  const gl=this.gl=canvas.getContext('webgl2',{alpha:false,antialias:true,preserveDrawingBuffer:false})
+  const gl=this.gl=canvas.getContext('webgl2',{alpha:true,antialias:true,preserveDrawingBuffer:false})
   this.cam={x:29.5,y:4.7,z:33,a:.42,e:.65,zoom:.79}
   this.dirty=true
   if(!gl){this.software=new Software(canvas);return}
@@ -82,7 +86,7 @@ export class Renderer{
   }
   gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog))
   gl.useProgram(prog);this.uniform={}
-  for(const k of 'center lightCenter view size clock shadow dark rain sunset grid alpha'.split(' '))this.uniform[k]=gl.getUniformLocation(prog,k)
+  for(const k of 'center lightCenter view size clock shadow dark rain sunset grid alpha horizon'.split(' '))this.uniform[k]=gl.getUniformLocation(prog,k)
   const cube=[]
   for(let d=0;d<3;d++)for(let side of [-1,1])for(let j of [0,1,2,2,1,3]){
    const p=[0,0,0],n=[0,0,0];n[d]=side;p[d]=side*.5
@@ -98,7 +102,7 @@ export class Renderer{
   this.fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,this.fb)
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,this.depth,0)
   gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);gl.bindFramebuffer(gl.FRAMEBUFFER,null)
-  gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)
+  gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
 
  }
  sync(w,h){
@@ -175,10 +179,21 @@ export class Renderer{
   for(let j=2;j<6;j++)gl.vertexAttribPointer(j,j===5?2:3,gl.FLOAT,false,44,(j-2)*12)
   gl.drawArraysInstanced(gl.TRIANGLES,0,36,n)
  }
- render(m,cut,t,env,actors,ghost,grid){
+ // Fade into the sky along the ground plane. Objects at the same distance
+ // keep the same coverage from their base to the top of the roof.
+ horizon(line,ground=this.cam.y-1.02){
+  if(!line)return [256,257]
+  // Move the fade beyond the scene as the last strip of sky leaves the frame.
+  const far=((.5-line)*this.h/this.unit+(this.cam.y-ground)*this.t)/this.s+Math.max(0,.06-line)**2*10000
+  const band=Math.min(3.5,far*.24)
+  return [far-band*.45,far+band*.55]
+ }
+ render(m,cut,t,env,actors,ghost,grid,line=0,ground){
   let gl=this.gl,U=this.uniform,c=this.cam
   if(this.dirty||cut!==this.cut||Math.hypot(this.built[0]-c.x,this.built[1]-c.z)>5||this.range()>this.built[2]+2||this.range()<this.built[2]-6)this.build(m,cut)
-  if(this.software)return this.software.render(this,t,env,actors,ghost,grid)
+  const horizon=this.horizon(line,ground)
+  if(this.software)return this.software.render(this,t,env,actors,ghost,grid,horizon)
+  gl.uniform2f(U.horizon,...horizon)
   gl.uniform1f(U.clock,t)
   if(this.cast){
    gl.uniform3f(U.lightCenter,c.x,3,c.z)
@@ -187,7 +202,9 @@ export class Renderer{
    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,this.depth);this.cast=false
   }
   gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight)
-  gl.clearColor(.46-env.dark*.32,.8-env.dark*.58,.88-env.dark*.51,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+  if(line)gl.clearColor(0,0,0,0)
+  else gl.clearColor(.46-env.dark*.32,.8-env.dark*.58,.88-env.dark*.51,1)
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
   gl.uniform3f(U.center,c.x,c.y,c.z);gl.uniform4f(U.view,this.cos,this.sin,this.s,this.t)
   gl.uniform2f(U.size,2*this.unit/this.w,2*this.unit/this.h)
   for(let [k,v] of Object.entries({...env,grid:+grid,alpha:1,shadow:0}))gl.uniform1f(U[k],v)

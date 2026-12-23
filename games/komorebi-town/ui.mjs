@@ -1,6 +1,6 @@
 import {model,actor} from './models.mjs?v=225'
 import {items,id} from './world.mjs?v=225'
-import {rgb} from './render.mjs?v=228'
+import {rgb} from './render.mjs?v=229'
 const glyph={
  rect:'M3 5H21V19H3ZM9 5V19M15 5V19M3 12H21',
  line:'M2 9H22V15H2ZM9 9V15M15 9V15',

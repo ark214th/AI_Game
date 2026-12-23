@@ -1,10 +1,11 @@
 import {bindButtons} from './buttons.mjs?v=226'
 import {N,L,isPlan,isRoof,ford,plot,river,route,canStand,key,pos,id,rot,tint,code,valid,items,categories,group,paint,plan,pass,walkable,hash,turn,nearest} from './world.mjs?v=225'
 import {Town,places,distance} from './life.mjs?v=225'
-import {Renderer,clamp} from './render.mjs?v=228'
+import {Renderer,clamp} from './render.mjs?v=229'
 import {projected,placePanel} from './layout.mjs?v=228'
 import {model,actor,folk,connected} from './models.mjs?v=225'
-import {$,icon,btn,tile,thumbs,thumbnail} from './ui.mjs?v=228'
+import {$,icon,btn,tile,thumbs,thumbnail} from './ui.mjs?v=229'
+const backdrop=$('sky'),skyCtx=backdrop.getContext('2d')
 const view=$('view'),fx=$('fx'),ctx=fx.getContext('2d'),pi=Math.PI
 let renderer
 try{renderer=new Renderer(view)}catch(e){$('boot').textContent=e.message;throw e}
@@ -98,8 +99,8 @@ function label(){let l=document.createElement('span');l.hidden=true;$('bubbles')
 function resize(){
  w=Math.round(window.visualViewport?.width||innerWidth);h=Math.round(window.visualViewport?.height||innerHeight)
  scale=Math.min(devicePixelRatio||1,1.65,Math.sqrt(2450000/(w*h)))
- for(let c of [fx,view]){c.width=Math.round(w*scale);c.height=Math.round(h*scale)}
- ctx.setTransform(scale,0,0,scale,0,0);renderer.sync(w,h);resetTouch();last=0
+ for(let c of [backdrop,fx,view]){c.width=Math.round(w*scale);c.height=Math.round(h*scale)}
+ skyCtx.setTransform(scale,0,0,scale,0,0);ctx.setTransform(scale,0,0,scale,0,0);renderer.sync(w,h);resetTouch();last=0
  if(w<h)stopSound()
 }
 function light(){
@@ -203,11 +204,12 @@ function clearSelection(){
  dyeing=false;pending=anchor=picked=stack=null;prompt();contexts()
 }
 function panel(title,glyph,content,head=''){
+ releasePhoto()
  resetTouch();$('notice').classList.remove('show')
  $('sheet').innerHTML='<div class="line"><h2>'+icon(glyph)+title+'</h2>'+circle('close','close','とじる','close')+'</div>'+head+'<div class="scroll">'+content+'</div>'
  show('modal',true);thumbs($('sheet'))
 }
-function close(){buttons.reset();show('modal',false);last=0}
+function close(){releasePhoto();buttons.reset();show('modal',false);last=0}
 function catalog(){
  panel('おもちゃばこ','box','<div id="catalog">'+[...group(cat),...(cat===3?[80,81]:[])].map(i=>tile(i,id(selection)===i)).join('')+'</div>',
  '<div id="tabs">'+categories.map((s,j)=>button('cat:'+j,s,cat===j)).join('')+'</div>')
@@ -803,7 +805,7 @@ $('belt').addEventListener('pointercancel',cancelTray)
 $('belt').addEventListener('lostpointercapture',cancelTray)
 $('belt').addEventListener('wheel',e=>{if($('tray'))$('tray').scrollLeft+=e.deltaX+e.deltaY},{passive:true})
 const buttons=bindButtons(document,onAction)
-document.addEventListener('contextmenu',e=>e.preventDefault())
+document.addEventListener('contextmenu',e=>{if(e.target.id!=='snapshot')e.preventDefault()})
 // A delayed click from the opener must not dismiss the new panel.
 let backdropTouch=null
 $('modal').addEventListener('pointerdown',e=>{
@@ -921,13 +923,13 @@ function hints(){
  }
 }
 function sky(env){
- const line=title ? .22 : clamp((.53-cam.e)*1.3,0,.28)
- if(line<=0||inside||building)return
+ const ctx=skyCtx,line=inside||building?0:title ? .22 : clamp((.53-cam.e)*1.3,0,.28)
+ if(!line)return 0
  const b=h*line,g=ctx.createLinearGradient(0,0,0,b*1.25)
  const dark=env.dark>.55
  g.addColorStop(0,dark?'#263260':env.sunset>.6?'#ffac8c':env.rain?'#92b3cb':'#70c9ed')
- g.addColorStop(.65,dark?'#455077':'#e2f7e1');g.addColorStop(1,'rgba(202,237,212,0)')
- ctx.fillStyle=g;ctx.fillRect(0,0,w,b*1.25)
+ g.addColorStop(.65,dark?'#455077':'#e2f7e1');g.addColorStop(1,dark?'#39486a':'#caedd4')
+ ctx.fillStyle=g;ctx.fillRect(0,0,w,h)
  for(let i=0;i<7;i++){
   let x=((w*(i+.3)/6+t*3-cam.a*180)%(w+220)+w+220)%(w+220)-110
   ctx.fillStyle=dark?'#bbc5ff55':'#ffffffae'
@@ -940,6 +942,7 @@ function sky(env){
    ctx.fillRect(i,top,10,b-top)
   }
  }
+ return line
 }
 function renderWorld(env){
  const p=town.player,m=town.map,actors=[],ghost=[]
@@ -1016,8 +1019,8 @@ function renderWorld(env){
   const a=cam.x+8*Math.sin(t*.26+i*5),b=cam.z+5*Math.cos(t*.42+i),f=.09*Math.sin(t*15+i)
   for(let s of [-1,1])renderer.add(actors,[[s*.09,f,0,.1,.09,.15,i%2?'fff7af':'f48caf',3]],a,3.9+Math.sin(t*2+i)*.24,b,t+i)
  }
- renderer.render(m,limit,t,env,actors,ghost,building)
- ctx.clearRect(0,0,w,h);sky(env)
+ renderer.render(m,limit,t,env,actors,ghost,building,sky(env),title?3:cam.y-1.02)
+ ctx.clearRect(0,0,w,h)
  if(limit>5)for(let [a,b,c] of renderer.smoke){
   for(let j=0;j<4;j++){
    const q=(t*.32+j*.25)%1,[l,r]=renderer.screen(a+q*.75,b+q*1.7,c),size=(.22+q*.42)*renderer.unit
@@ -1046,12 +1049,56 @@ function renderWorld(env){
   }ctx.stroke()
  }
 }
+let picture=null
+function releasePhoto(){
+ const url=picture?.url
+ picture=null
+ // A download may still be starting when the player dismisses the preview.
+ if(url)setTimeout(()=>URL.revokeObjectURL(url),30000)
+}
+async function sharePhoto(){
+ const shot=picture
+ if(!shot?.file||shot.busy)return
+ shot.busy=true
+ try{
+  // Keep this call in the button gesture. PNG encoding already finished.
+  await navigator.share({files:[shot.file]})
+ }catch(error){
+  if(picture===shot&&error.name!=='AbortError')$('photoTip').textContent='しゃしんを ながおしするか、ダウンロードを ためしてね'
+ }finally{shot.busy=false}
+}
 function photo(){
  renderWorld(light())
  const c=document.createElement('canvas');c.width=view.width;c.height=view.height
- const g=c.getContext('2d');g.drawImage(view,0,0);g.drawImage(fx,0,0)
- panel('まちの しゃしん','camera','<img alt="まちの しゃしん" style="width:100%;height:52vh;object-fit:contain"><div class="row"><a class="primary" download="komorebi.png">しゃしんを ほぞん</a>'+button('close','とじる')+'</div>')
- const url=c.toDataURL('image/png');$('sheet').querySelector('img').src=url;$('sheet').querySelector('a').href=url
+ const g=c.getContext('2d');g.drawImage(backdrop,0,0);g.drawImage(view,0,0);g.drawImage(fx,0,0)
+ panel('まちの しゃしん','camera','<div class="photo"><img id="snapshot" alt="まちの しゃしん" hidden><p id="photoTip" role="status">しゃしんを つくっているよ…</p><div class="row">'+
+  '<button hidden class="primary" id="sharePhoto">しゃしんを ほぞん</button><a hidden id="downloadPhoto" download="komorebi.png">ダウンロード</a>'+button('close','とじる')+'</div></div>')
+ const shot=picture={}
+ const ready=blob=>{
+  if(picture!==shot)return
+  const link=$('downloadPhoto'),tip=$('photoTip')
+  try{
+   const url=blob?(shot.url=URL.createObjectURL(blob)):c.toDataURL('image/png')
+   if(!url||url==='data:,')throw Error()
+   $('snapshot').src=link.href=url;show('snapshot',true);show('downloadPhoto',true)
+  }catch{
+   tip.textContent='しゃしんが つくれなかったよ。もういちど とってね';return
+  }
+  // Some browsers can share text but cannot share files.
+  if(blob&&navigator.share&&navigator.canShare)try{
+   const file=new File([blob],link.download,{type:blob.type})
+   if(navigator.canShare({files:[file]}))shot.file=file
+  }catch{}
+  if(shot.file){
+   $('sharePhoto').onclick=sharePhoto
+   show('sharePhoto',true)
+   tip.textContent='「しゃしんを ほぞん」を おして、ほぞんさきを えらんでね'
+  }else{
+   link.classList.add('primary')
+   tip.textContent='ダウンロード できないときは しゃしんを ながおししてね'
+  }
+ }
+ try{c.toBlob(ready,'image/png')}catch{ready(null)}
 }
 function move(dt){
  const p=town.player
