@@ -72,19 +72,23 @@ export function snap(m,hit,v,replace=false,auto=true){
  if(!hit)return
  const [x,y,z]=pos(hit.k),i=id(v),o=id(m.get(hit.k)),[a,b,c]=hit.n
  let X=x,Y=y,Z=z,R=rot(v)
- if([61,62,144].includes(i)&&walls(o)&&!b){
+ const mount=[61,62,144].includes(i)&&walls(o)&&!b
+ if(auto&&!replace&&i===45&&slope(o)){
+  // The closer slope can hide the last gap. Either edge can target it.
+  const r=rot(m.get(hit.k)),[dx,dz]=turn(0,-1,r)
+  if(ridgeAxis(m,x+dx,y,z+dz)===r%2)return [x+dx,y,z+dz,v]
+ }
+ if(!replace&&structural(i)&&(o===47||o===48)){
+  // Window trim is thin and a door spans two cells. Aim anywhere on the frame.
+  Y+=o===48?2:1
+ }else if(mount){
   X+=a;Z+=c;R=c===1?0:c===-1?2:a===1?1:3
  }else if(small(i)&&tables(o))Y++
  else if(!replace&&!natural(o)&&o!==5&&!(floorTool(i)&&b)){
   X+=a;Z+=c;Y+=b
  }
  if(!valid(X,Y,Z)||Y===0)return
- if(auto&&i>=53&&i<=79&&![65,66].includes(i)){
-  for(let r of [0,1,2,3]){
-   let [dx,dz]=turn(0,-1,r)
-   if(valid(X+dx,Y,Z+dz)&&walls(id(m.get(key(X+dx,Y,Z+dz))))){R=r;break}
-  }
- }
+ if(auto&&!replace&&!mount)R=facing(m,X,Y,Z,v)
  return [X,Y,Z,code(i,R,tint(v))]
 }
 export function stroke(m,start,dx,dz,erase=false,replace=false,cut=31,rect=false){
@@ -92,6 +96,8 @@ export function stroke(m,start,dx,dz,erase=false,replace=false,cut=31,rect=false
  const put=(X,Z)=>{
   if(!valid(X,y,Z)||y<1||y>cut)return
   const k=key(X,y,Z),o=id(m.get(k))
+  if(!erase&&id(m.get(k-L))===48)return
+  if(!erase&&id(v)===48&&(y+1>cut||y>=31||m.has(k+L)))return
   if(erase){if(o)entries.set(k,0)}
   else if(!o||o===5||replace||natural(o)||floorTool(id(v))&&walkable(o))entries.set(k,v)
  }
@@ -114,7 +120,7 @@ export function stretch(m,base,axis,steps,cut=31){
    p[axis]+=Math.sign(steps)
    if(!valid(...p)||p[1]>cut)break
    let q=key(...p),o=id(m.get(q))
-   if(o&&!natural(o)&&o!==5&&o!==id(v))break
+   if(id(m.get(q-L))===48||o&&!natural(o)&&o!==5&&o!==id(v))break
    if(o!==id(v))entries.set(q,v)
   }
  }
@@ -132,4 +138,83 @@ export function repaintRoom(m,r,v,floor){
   }
  }
  return entries
+}
+
+// Search actual landings rather than mistaking a roof or wall under the camera for the floor.
+export function roomAtView(m,cam){
+ let best=null,score=Infinity
+ const cx=Math.floor(cam.x),cz=Math.floor(cam.z)
+ for(let dx=-7;dx<=7;dx++)for(let dz=-7;dz<=7;dz++){
+  const x=cx+dx,z=cz+dz,d=dx*dx+dz*dz
+  if(!valid(x,0,z)||d>score)continue
+  for(let y=1;y<30;y++){
+   const k=key(x,y,z)
+   if(!walkable(id(m.get(k-L)))||isRoof(id(m.get(k-L)))||walls(id(m.get(k)))||walls(id(m.get(k+L))))continue
+   const r=room(m,k)
+   if(!r||![key(r.left,y,z),key(r.right,y,z),key(x,y,r.front),key(x,y,r.back)].every(q=>walls(id(m.get(q)))))continue
+   const rank=d+Math.abs(y-cam.y)*.12
+   if(rank<score){best=r;score=rank}
+  }
+ }
+ return best
+}
+export const slope=i=>i>=41&&i<=44||i===46
+export const structural=i=>i<=52&&!floorTool(i)
+export const movable=i=>i>=53&&!natural(i)
+function neighbor(m,x,y,z,r,l=1){
+ const [a,b]=turn(0,l,r)
+ return valid(x+a,y,z+b)?id(m.get(key(x+a,y,z+b))):0
+}
+// A seat faces a table. Window and door frames follow the row of wall blocks.
+export function facing(m,x,y,z,v){
+ const i=id(v),dirs=[0,1,2,3],at=r=>neighbor(m,x,y,z,r)
+ if(i===53||i===86||i===57){
+  for(const r of dirs)if(tables(at(r)))return r
+ }
+ if(i===47||i===48){
+  const support=r=>+walls(at(r)) + +walls(neighbor(m,x,y-1,z,r))
+  const alongX=support(1)+support(3),alongZ=support(0)+support(2)
+  if(alongX!==alongZ)return alongX>alongZ?0:1
+ }
+ if(i>=53&&i<=79&&![65,66].includes(i)){
+  for(const r of dirs)if(walls(at((r+2)%4)))return r
+ }
+ return rot(v)
+}
+function ridgeAxis(m,x,y,z){
+ if(!valid(x,y,z)||m.has(key(x,y,z)))return
+ for(const r of [0,1]){
+  const [a,b]=turn(0,1,r)
+  if(!valid(x+a,y,z+b)||!valid(x-a,y,z-b))continue
+  const front=m.get(key(x+a,y,z+b)),back=m.get(key(x-a,y,z-b))
+  if(slope(id(front))&&rot(front)===r&&slope(id(back))&&rot(back)===r+2)return r
+ }
+}
+// Infer the outward slope from the ends of the supporting surface, not the camera.
+// A stroked row is a single eave, including its two corners.
+export function roofRow(m,entries,dx,dz,cut=31){
+ if(!entries.length)return entries
+ const [k,v]=entries[Math.floor(entries.length/2)],i=id(v)
+ if(!slope(i)&&i!==45)return entries
+ const [x,y,z]=pos(k)
+ const run=r=>{
+  let n=0
+  while(n<28){
+   const a=neighbor(m,x,y-1,z,r,n+1)
+   if(!walls(a)||a===48)break
+   n++
+  }
+  return n
+ }
+ const dirs=dx||dz?(Math.abs(dx)>=Math.abs(dz)?[0,2]:[1,3]):[0,2,1,3]
+ const lengths=dirs.map(run),r=dirs[lengths.indexOf(Math.min(...lengths))]
+ if(i===45)return entries.flatMap(([q,value])=>{
+  const axis=ridgeAxis(m,...pos(q))
+  const base=m.get(q-L)
+  if(axis!==undefined&&y<cut&&!m.has(q+L)&&id(base)>0&&id(base)<=36&&id(base)!==5)
+   return [[q,base],[q+L,code(i,axis,tint(value))]]
+  return [[q,code(i,r%2,tint(value))]]
+ })
+ const angle=r
+ return entries.map(([q,value])=>[q,code(i,angle,tint(value))])
 }

@@ -3,13 +3,13 @@ import assert from 'node:assert/strict'
 import {key,pos,id,code,items,plan,route,canStand,generate} from './world.mjs?v=225'
 import {Town,decode,encode} from './life.mjs?v=225'
 import {model,actor} from './models.mjs?v=225'
-import {Renderer} from './render.mjs?v=227'
+import {Renderer} from './render.mjs?v=228'
 
 function stamp(a,type,x,z,r=0){
  a.change(plan(type,r).map(([dx,dy,dz,v])=>[key(x+dx,3+dy,z+dz),v]))
 }
 import {controls,jump} from './motion.mjs?v=225'
-import {nearSides,roomLayer,room,stretch,snap,stroke,blueprint,repaintRoom} from './build.mjs?v=227'
+import {roomAtView,roofRow,facing,nearSides,roomLayer,room,stretch,snap,stroke,blueprint,repaintRoom} from './build.mjs?v=228'
 test('a bridge connects Pol and a second bridge shortens the route',()=>{
  const a=new Town(),start=a.people[2].k,target=key(52,3,55)
  const path=()=>route(a.map,start,target)
@@ -136,7 +136,7 @@ test('the room cutaway stays open all the way up a two-storey staircase',()=>{
  }
 })
 
-import {projected,placePanel} from './layout.mjs?v=227'
+import {projected,placePanel} from './layout.mjs?v=228'
 test('bed and colour palette stay clear of the model and landscape controls',()=>{
  const r=Object.create(Renderer.prototype)
  r.cam={x:40,y:3.3,z:46,a:.12,e:.89,zoom:.85}
@@ -173,4 +173,57 @@ test('near walls and windows fade without blocking taps, roof stays cut away on 
   assert.equal(roomLayer(r.room,33,3,46,sides),angle===-.8?'near':'solid')
   for(const [k] of r.bounds)assert.equal(roomLayer(r.room,...pos(k),sides),'solid')
  }
+})
+
+test('seats turn to the table from opposite sides unless manually rotated',()=>{
+ const m=new Map([[key(8,3,9),54],[key(7,2,9),11],[key(9,2,9),11]])
+ const seat=code(53,0,5)
+ for(const [x,r] of [[7,1],[9,3]]){
+  const hit={k:key(x,2,9),n:[0,1,0]}
+  assert.deepEqual(snap(m,hit,seat),[x,3,9,code(53,r,5)])
+  assert.deepEqual(snap(m,hit,seat,false,false),[x,3,9,seat])
+ }
+})
+test('frames follow a side wall and leave the full two-cell doorway clear',()=>{
+ const door=key(6,4,10),win=key(6,5,11)
+ const m=new Map([[door,48],[win,47],[key(6,4,11),14],[key(6,4,9),14]])
+ assert.equal(facing(m,6,4,10,48),1)
+ for(const k of [door,win]){
+  assert.deepEqual(snap(m,{k,n:[1,0,0]},14),[6,6,pos(k)[2],14])
+ }
+ assert.deepEqual(stroke(m,[6,5,10,14],0,0),[])
+ assert.deepEqual(stroke(m,[6,6,10,14],0,1),[[key(6,6,10),14],[key(6,6,11),14]])
+ m.set(key(6,5,10),11);m.delete(door)
+ assert.deepEqual(stroke(m,[6,4,10,48],0,0),[])
+})
+test('roof slopes meet across the ridge, preserving paint, existing blocks and height limit',()=>{
+ const m=new Map(stroke(new Map(),[35,7,46,11],4,2,false,false,31,true))
+ for(const [z,r] of [[46,2],[48,0]]){
+  const row=roofRow(m,stroke(m,[35,8,z,code(41,0,3)],4,0),4,0)
+  assert.equal(row.length,5)
+  for(const [k,v] of row){assert.equal(v,code(41,r,3));m.set(k,v)}
+ }
+ const hit={k:key(35,8,48),n:[0,1,0]}
+ const start=snap(m,hit,45)
+ assert.deepEqual(start,[35,8,47,45])
+ const base=stroke(m,start,4,0)
+ const ridge=roofRow(m,base,4,0)
+ assert.equal(ridge.length,10)
+ assert.equal(new Map(ridge).get(key(37,9,47)),45)
+ assert.equal(new Map(ridge).get(key(37,8,47)),11)
+ assert.equal(roofRow(m,base,4,0,8).length,5)
+ m.set(key(37,9,47),49)
+ assert.equal(new Map(roofRow(m,base,4,0)).has(key(37,9,47)),false)
+})
+test('find the real room when the camera is outside the roof, reject an open platform',()=>{
+ const m=new Map(),cam={x:40.5,z:47.5,y:6}
+ for(let x=35;x<=39;x++)for(let z=46;z<=48;z++){
+  m.set(key(x,3,z),11);m.set(key(x,7,z),11)
+ }
+ assert.equal(roomAtView(m,cam),null)
+ for(let x=35;x<=39;x++)for(let z=46;z<=48;z++){
+  if(x===35||x===39||z===46||z===48)m.set(key(x,4,z),14)
+ }
+ m.set(key(37,4,48),48)
+ assert.deepEqual(roomAtView(m,cam),{left:35,right:39,back:46,front:48,y:4})
 })

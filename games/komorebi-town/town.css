@@ -195,3 +195,54 @@ small{display:block;font-size:11px;color:#947a55;line-height:1.6}
 @media(max-height:540px),(max-width:730px){
  #context .swatches button{min-height:32px;min-width:32px;height:32px;width:32px}
 }
+/* One shelf for play and for editing. Keep the world above it unobstructed. */
+#finish{display:flex;gap:9px}
+#build{max-width:calc(100% - 2 * var(--pad));justify-content:center}
+#belt{max-width:100%;min-width:0}
+#belt #tray{min-width:0;position:relative}
+#belt .big{flex-shrink:0;padding-inline:1px}
+#belt .extra{background:#d6f4e8;color:#206b5c}
+#belt .extra.selected{background:#218572;color:white}
+#belt .extra svg{width:24px}
+#belt .tile{flex-shrink:0}
+#belt.returning{box-shadow:0 0 0 4px #fffbcb,0 6px #a0522c}
+#belt.returning>*{opacity:.23}
+#belt.returning:after{content:"ここで はなすと しまえるよ";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap;background:#fff5d1;padding:10px 18px;border-radius:24px;color:#735034}
+#context{position:absolute;bottom:var(--bottom);left:50%;top:auto;transform:translateX(-50%);padding:7px 11px;gap:7px;border:3px solid #ffd985;box-shadow:inset 0 -4px #f4dfb2,0 5px #89562da1,0 9px 24px #79421140;border-radius:26px}
+#context button,#context .sample{display:flex;flex-direction:column;justify-content:center;align-items:center;width:65px;height:65px;gap:2px;font-size:12px;border:0;border-radius:19px;background:#ffebbd;color:#735038}
+#context .sample{width:77px;background:none;font-size:10px;white-space:nowrap}
+#context .sample canvas{width:64px;height:45px;object-fit:contain}
+#context .primary{background:#198976;color:white}
+#context .discard{background:#ffd7bf}
+#context .swatches button{border:2px solid white}
+#grip button span{display:block;font-size:23px;line-height:1}
+#grip button{box-shadow:0 3px #a76d34a3,0 7px 12px #5832151c}
+#tools button,#finish button{touch-action:none}
+#game.construct #right{top:calc(50% - 22px);gap:6px;padding:7px;background:#fff3d4;border-radius:32px}
+#game.construct #right button{height:var(--u);min-height:var(--u);width:var(--u)}
+#game.construct #notice{top:10%;font-size:13px}
+#game.construct #sheet{animation:appear .16s ease-out}
+@keyframes appear{from{opacity:.35}to{opacity:1}}
+@media(max-height:550px),(max-width:790px){
+ #context button,#context .sample{width:50px;height:50px;min-width:44px;font-size:10px;border-radius:15px}
+ #context .sample{width:67px}
+ #context .sample canvas{height:34px;width:52px}
+ #context button svg{width:22px;height:22px}
+ #context{gap:5px;padding:5px 9px;border-radius:21px}
+ #game.construct #right{top:66px;transform:none;padding:5px;gap:5px}
+ #game.construct #right button{height:34px;width:34px;min-height:34px;min-width:34px}
+ #game.construct #notice{top:14%;font-size:11px}
+ #tools{gap:5px}
+ #belt .big{font-size:10px}
+}
+@media(max-height:375px){
+ #game.construct #right{flex-direction:row;top:59px}
+}
+#belt .shapes{display:flex;gap:3px;flex:none}
+#belt .shapes .big{min-width:44px;width:clamp(44px,5.7vw,64px)}
+#belt .shapes .big:first-child{border-radius:16px 7px 7px 16px}
+#belt .shapes .big:last-child{border-radius:7px 16px 16px 7px}
+#belt .shapes .big:not(.selected){background:#d6f4e8;color:#206b5c;box-shadow:0 3px #995927,inset 0 -3px #9fceba}
+.tile span{white-space:nowrap;pointer-events:none}
+#belt .tile span{font-size:min(1em,calc((clamp(53px,6.8vw,76px) - 6px)/var(--letters)))}
+@media (max-height:520px){#belt .tile span{font-size:min(1em,calc(50px/var(--letters)))}}

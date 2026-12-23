@@ -1,7 +1,9 @@
 import {model,actor} from './models.mjs?v=225'
 import {items,id} from './world.mjs?v=225'
-import {rgb} from './render.mjs?v=227'
+import {rgb} from './render.mjs?v=228'
 const glyph={
+ rect:'M3 5H21V19H3ZM9 5V19M15 5V19M3 12H21',
+ line:'M2 9H22V15H2ZM9 9V15M15 9V15',
  up:'M5 12L12 5L19 12M12 5V21',
  jump:'M4 19Q12 22 20 19M6 9L12 3L18 9M12 3V16',
  hand:'M7 13V5A1.5 1.5 0 0 1 10 5V11V3A1.5 1.5 0 0 1 13 3V11V5A1.5 1.5 0 0 1 16 5V12V8A1.5 1.5 0 0 1 19 8V15Q19 22 13 22Q9 22 7 19L3 14Q2 10 7 13Z',
@@ -40,7 +42,7 @@ const glyph={
 export const $=id=>document.getElementById(id)
 export const icon=name=>name?'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="'+glyph[name]+'"/></svg>':''
 export const btn=(action,glyph,label,cls='',only=false)=>'<button data-do="'+action+'" class="'+cls+(only?' circle':'')+'" aria-label="'+label+'">'+icon(glyph)+(only?'':label)+'</button>'
-export const tile=(v,chosen)=>'<button class="tile '+(chosen?'on':'')+'" data-do="item:'+v+'"><canvas width="144" height="108" data-v="'+v+'"></canvas>'+items[id(v)].name+'</button>'
+export const tile=(v,chosen)=>'<button class="tile '+(chosen?'on':'')+'" data-do="item:'+v+'"><canvas width="144" height="108" data-v="'+v+'"></canvas><span style="--letters:'+items[id(v)].name.length+'">'+items[id(v)].name+'</span></button>'
 // Orthographic icon pass. Reuse the same boxes as the playable model.
 export function thumbnail(canvas,boxes){
  const ctx=canvas.getContext('2d'),W=canvas.width,H=canvas.height

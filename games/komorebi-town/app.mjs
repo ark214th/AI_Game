@@ -1,22 +1,22 @@
 import {bindButtons} from './buttons.mjs?v=226'
-import {N,L,isPlan,ford,plot,river,route,canStand,key,pos,id,rot,tint,code,valid,items,categories,group,paint,plan,pass,walkable,hash,turn,nearest} from './world.mjs?v=225'
+import {N,L,isPlan,isRoof,ford,plot,river,route,canStand,key,pos,id,rot,tint,code,valid,items,categories,group,paint,plan,pass,walkable,hash,turn,nearest} from './world.mjs?v=225'
 import {Town,places,distance} from './life.mjs?v=225'
-import {Renderer,clamp} from './render.mjs?v=227'
-import {projected,placePanel} from './layout.mjs?v=227'
+import {Renderer,clamp} from './render.mjs?v=228'
+import {projected,placePanel} from './layout.mjs?v=228'
 import {model,actor,folk,connected} from './models.mjs?v=225'
-import {$,icon,btn,tile,thumbs,thumbnail} from './ui.mjs?v=227'
+import {$,icon,btn,tile,thumbs,thumbnail} from './ui.mjs?v=228'
 const view=$('view'),fx=$('fx'),ctx=fx.getContext('2d'),pi=Math.PI
 let renderer
 try{renderer=new Renderer(view)}catch(e){$('boot').textContent=e.message;throw e}
 import {controls,jump} from './motion.mjs?v=225'
-import {nearSides,room,blueprint,snap,stroke,stretch,repaintRoom,decor,tables,small} from './build.mjs?v=227'
+import {movable,structural,roofRow,roomAtView,nearSides,room,blueprint,snap,stroke,stretch,repaintRoom,decor,tables,small} from './build.mjs?v=228'
 const cam=renderer.cam,storage='komorebi.v2.',names=['こもれび','あおぞら','ほしぞら','こもれび','あおぞら','ほしぞら']
 let w,h,scale,t=0,last=0,slot=0,town,building=false,cut=31,cat=3,selection=11,tool='put',style='line',follow=true,inside=null,title=true
 let recent=[],pending=null,drag=null,pinch=null,goalMark=null,anchor=null,picked=null,stack=null,zoom=.93
 let padTouch=null,lookTouch=null,guide=false,handle=null,nearby=null,autoAngle=true,lastNote=-1,notes=0,roomKey='',quietUntil=0
 const keys=new Set(),animations=new Map(),doors=new Map()
-const palette=[11,14,21,24,27,47,48,6,95,113,130,138,133,141]
-const furniture=[55,54,53,57,145,74,63,56,64,80,81,76,144,67]
+const palette=[11,14,47,48,41,45,15,21,24,27,6,95,113,130,138,133]
+const furniture=[55,54,53,57,80,56,64,145,74,63,81,76,144,67]
 let audio=null,sound=true,beat=0,nextBeat=0,dirty=false,saveAt=0,messageTimer,autopause=false
 const pointers=new Map(),puffs=[]
 const circle=(act,art,label,cls='')=>btn(act,art,label,cls,true)
@@ -142,33 +142,62 @@ function info(){
  $('goal').dataset.do=town.stage<4?'guide':'journal'
 }
 function bar(){
+ if(building)$('game').classList.add('construct')
+ else $('game').classList.remove('construct')
  info();clock()
  document.querySelector('.mark').innerHTML=icon('leaf')
  $('system').innerHTML=circle('journal','book','てちょう')+circle('photo','camera','しゃしん')+circle('sound',sound?'sound':'mute','おと')+circle('menu','menu','メニュー')
- $('left').innerHTML=building?circle('pan','hand','みまわす',tool==='pan'?'selected':'')+circle('focus','target','じぶんの ところへ')+circle('options','palette','もっと どうぐ'):circle('focus','target','まえを むく')+circle('map','map','ちず')
- $('right').innerHTML=circle('zoomIn','plus','ちかく')+circle('zoomOut','minus','とおく')+circle('tilt','layers','うえから みる')+(building?circle('slice','cube','やねと たかさ'):'')
+ cameraBar()
  $('actions').innerHTML=btn('build','build','つくる','accent buildBtn')+btn('act','heart','アクション','round primary')+btn('jump','jump','ジャンプ','round jump')
- $('finish').innerHTML=btn('build','ok','できた','primary')
  show('system',!building);show('finish',building);show('brand',!building);show('build',building);show('walk',!building);show('pad',!building)
  if(building)belt()
  prompt();contexts()
 }
+function cameraBar(){
+ show('left',!building)
+ show('right',!building||cameraOpen)
+ $('left').innerHTML=circle('focus','target','まえを むく')+circle('map','map','ちず')
+ $('right').innerHTML=(building?circle('pan','hand','みまわす',tool==='pan'?'selected':'')+circle('focus','target','じぶんの ところへ'):'')+
+  circle('zoomIn','plus','ちかく')+circle('zoomOut','minus','とおく')+circle('tilt','layers','うえから みる')
+ $('finish').innerHTML=circle('view','camera','みかた',cameraOpen?'selected':'')+btn('build','ok','できた','primary')
+}
 function belt(){
- $('belt').innerHTML=btn('catalog','box','おもちゃばこ','big')+'<div id="tray">'+recent.map(v=>tile(v,v===selection&&tool==='put')).join('')+'</div>'+btn('erase','erase','けす','big eraser '+(tool==='erase'?'selected':''))
- $('tools').innerHTML=circle('undo','undo','もどす')+circle('redo','redo','すすむ')
+ const old=$('tray')?.scrollLeft||0,i=id(selection),mode=tool==='put'
+ const action=(act,glyph,label,on=false)=>btn(act,glyph,label,'big extra'+(on?' selected':''))
+ const shape=mode&&i<=46&&!isRoof(i)?
+  (style==='replace'?action('style:0','line','はりかえ',true):
+   '<div class="shapes">'+action('style:0','line','せん',style==='line')+action('style:1','rect','しかく',style==='rect')+'</div>'):''
+ const spin=mode&&i>=37&&!isPlan(i)?action('rotate','right','まわす',!autoAngle):''
+ const end=tool==='paint'||tool==='pan'?action('release','ok',tool==='pan'?'みまわす':'ぬる',true):btn('erase','erase','けす','big eraser '+(tool==='erase'?'selected':''))
+ $('belt').innerHTML=btn('catalog','box','おもちゃばこ','big')+'<div id="tray">'+recent.map(v=>tile(v,v===selection&&mode)).join('')+'</div>'+shape+spin+end
+ $('tools').innerHTML=circle('undo','undo','もどす')+circle('redo','redo','すすむ')+circle('options','build','どうぐ')+circle('slice','layers','やねと たかさ',inside||cut<31?'selected':'')
  thumbs($('belt'))
+ const tray=$('tray'),on=tray.querySelector('.on')
+ tray.scrollLeft=old
+ if(on){
+  const x=on.offsetLeft-tray.offsetLeft-5
+  if(x<old||x+on.offsetWidth+10>old+tray.clientWidth)tray.scrollLeft=x<old?x:x+on.offsetWidth+10-tray.clientWidth
+ }
 }
 function prompt(){
  const el=$('prompt');show('prompt',!!pending)
  if(pending)el.innerHTML='<span>'+items[id(selection)].name+(pending.overwrite?' ・ うわがき':'')+'</span>'+circle('rotate','right','まわす')+circle('cancel','close','やめる')+btn('confirm','ok','ここに おく','primary')
 }
-let dyeing=false
+let dyeing=false,cameraOpen=false
 function contexts(){
- show('context',!!picked&&building);show('grip',!!anchor&&building)
- if(picked)$('context').innerHTML=dyeing?
-  colors(tint(town.map.get(picked)),'recolor')+circle('dye','ok','いろを きめる'):
-  circle('rotate','right','まわす')+circle('dye','palette','いろ')+circle('copy','copy','コピー')+circle('discard','erase','けす','discard')+circle('cancel','ok','できた')
- if(anchor)$('grip').innerHTML='<button data-axis="1" aria-label="うえに のばす">'+icon('up')+'</button><button data-axis="'+anchor.cross+'" aria-label="よこに のばす" class="stretch">↔</button>'
+ const edit=!!picked&&building
+ show('context',edit);show('belt',!edit);show('grip',!!anchor&&building)
+ if(edit){
+  const v=town.map.get(picked),act=(op,glyph,s,cls='')=>btn(op,glyph,s,cls)
+  $('context').innerHTML='<span class="sample"><canvas width="144" height="108" data-v="'+v+'"></canvas>'+items[id(v)].name+'</span>'+
+   (dyeing?colors(tint(v),'recolor')+act('cancel','ok','きめる','primary'):
+   act('rotate','right','まわす')+act('dye','palette','いろ')+act('copy','copy','コピー')+act('discard','box','しまう','discard')+act('cancel','ok','おわり','primary'))
+  thumbs($('context'))
+ }
+ if(anchor){
+  const a=anchor.cross===0?[renderer.cos,renderer.sin*renderer.s]:[-renderer.sin,renderer.cos*renderer.s]
+  $('grip').innerHTML='<button data-axis="1" aria-label="うえに のばす">'+icon('up')+'</button><button data-axis="'+anchor.cross+'" aria-label="よこに のばす" class="stretch"><span style="transform:rotate('+Math.atan2(a[1],a[0])+'rad)">↔</span></button>'
+ }
 }
 function clearSelection(){
  dyeing=false;pending=anchor=picked=stack=null;prompt();contexts()
@@ -180,14 +209,14 @@ function panel(title,glyph,content,head=''){
 }
 function close(){buttons.reset();show('modal',false);last=0}
 function catalog(){
- panel('おもちゃばこ','box','<div id="catalog">'+group(cat).map(i=>tile(i,id(selection)===i)).join('')+'</div>',
+ panel('おもちゃばこ','box','<div id="catalog">'+[...group(cat),...(cat===3?[80,81]:[])].map(i=>tile(i,id(selection)===i)).join('')+'</div>',
  '<div id="tabs">'+categories.map((s,j)=>button('cat:'+j,s,cat===j)).join('')+'</div>')
 }
 function colors(current,action){
  return '<div class="swatches">'+paint.map((c,i)=>'<button aria-label="いろ '+i+'" data-do="'+action+':'+i+'" class="'+(current===i?'on':'')+'" style="background:#'+(c||'fff9e9')+'">'+(!i?'もと':current===i?icon('ok'):'')+'</button>').join('')+'</div>'
 }
 function options(){
- panel('つみきの あそびかた','palette','<p>なぞると つながるよ。きいろの やじるしを ひっぱって かべや ゆかに しよう。ながく おすと つかめるよ。</p><div class="row">'+['せん','しかく','はりかえ'].map((s,i)=>button('style:'+i,s,style===['line','rect','replace'][i])).join('')+'</div><h3>ペンキで なぞる</h3>'+colors(tint(selection),'brush')+(inside?'<h3>おへやを まるごと きせかえ</h3><p>いまの ブロックで もようがえ。かぐを えらんでいるときは ざいりょうを えらべるよ。</p><div class="row">'+button('surface:1','ゆか')+button('surface:0','かべ')+'</div>':'')+'<div class="row">'+button('help','あそびかた')+button('journal','てちょう')+'</div>')
+ panel('つみきの あそびかた','palette','<p>なぞると つながるよ。きいろの やじるしを ひっぱって かべや ゆかに しよう。ながく おして はなすと いろや むきを かえられるよ。</p><div class="row">'+['せん','しかく','はりかえ'].map((s,i)=>button('style:'+i,s,style===['line','rect','replace'][i])).join('')+'</div><h3>ペンキで なぞる</h3>'+colors(tint(selection),'brush')+(inside?'<h3>おへやを まるごと きせかえ</h3><p>いまの ブロックで もようがえ。かぐを えらんでいるときは ざいりょうを えらべるよ。</p><div class="row">'+button('surface:1','ゆか')+button('surface:0','かべ')+'</div>':'')+'<div class="row">'+button('help','あそびかた')+button('journal','てちょう')+'</div>')
 }
 function journal(){
  const [a,b]=task()
@@ -197,7 +226,7 @@ function journal(){
  }).join('')+'<h3>なかま　'+town.guests+' / 6</h3><p>おうちや あたらしい しせつを ふやすと なかまが くるよ。</p>'+town.people.slice(1).map(p=>'<div class="card line"><span>'+folk[p.n][0]+'<small>'+folk[p.n][3]+'</small></span>'+button('friend:'+p.n,'さがす')+'</div>').join('')+'<p>あつめた くだもの　'+town.fruit+'こ</p>')
 }
 function help(){
- panel('あそびかた','help','<h3>あるく・はしる</h3><p>ひだりの ゆびを すべらせて あるこう。おおきく うごかすと はしるよ。みぎの ゆびで けしきを まわせるよ。ドアには そのまま はいってね。</p><h3>つみき</h3><p>おもちゃばこで えらんで、タップしたり なぞったり しよう。おなじ ところを トントンすると たかく なるよ。きいろい やじるしを ひっぱると かべや ゆかに なるよ。</p><h3>もようがえ</h3><p>かぐは ながく おして うごかすよ。タップで まわしたり いろを かえたり。つくえに ケーキを のせてみよう。パレットから ゆかや かべを かえられるよ。</p><h3>みまわす</h3><p>つくる ときは ゆび２ほんで いどう・かいてん・ズーム。ての ボタンで ゆび１ぽんでも いどう できるよ。ちずから おうちに もどれるよ。</p>'+btn('close','ok','わかった','primary'))
+ panel('あそびかた','help','<h3>あるく・はしる</h3><p>ひだりの ゆびを すべらせて あるこう。おおきく うごかすと はしるよ。みぎの ゆびで けしきを まわせるよ。ドアには そのまま はいってね。</p><h3>つみき</h3><p>おもちゃばこで えらんで、タップしたり なぞったり しよう。おなじ ところを トントンすると たかく なるよ。きいろい やじるしを ひっぱると かべや ゆかに なるよ。「まわす」で むきを きめて、たなで えらびなおすと また じどうで むきが そろうよ。</p><h3>もようがえ</h3><p>かぐは そのまま ひっぱって うごかそう。たなに もどすと しまえるよ。タップで まわしたり いろを かえたり。つくえに ケーキを のせてみよう。つくえの はしを もつと いっしょに はこべるよ。どうぐから ゆかや かべを かえられるよ。</p><h3>みまわす</h3><p>つくる ときは ゆび２ほんで いどう・かいてん・ズーム。カメラを おして ての ボタンで ゆび１ぽんでも いどう できるよ。ちずから おうちに もどれるよ。</p>'+btn('close','ok','わかった','primary'))
 }
 function towns(){
  panel('まちを えらぶ','home',names.map((n,i)=>{
@@ -218,18 +247,22 @@ function mapView(){
  }
  for(let p of town.people){g.beginPath();g.arc(2*p.x,2*p.z,p.n===6?6:4,0,pi*2);g.fillStyle=p.n===6?'#e44333':'#fff';g.fill();g.lineWidth=2;g.strokeStyle='#634635';g.stroke()}
 }
-function choose(v){
+function remember(v){
+ selection=v
+ const idx=recent.findIndex(a=>id(v)===id(a))
+ if(idx===-1)recent=[v,...recent].slice(0,16)
+ else recent[idx]=v
+}
+function choose(v,manual=false){
  if(!building)enterBuild()
- selection=v;cat=items[id(v)].cat;autoAngle=true;tool='put';style='line'
- if(!recent.includes(v))recent=[v,...recent.filter(t=>id(t)!==id(v))].slice(0,16)
- clearSelection();close();bar()
- const tray=$('tray'),on=tray.querySelector('.on')
- if(on)tray.scrollLeft=on.offsetLeft-tray.offsetLeft-tray.clientWidth/2+on.clientWidth/2
+ remember(v);cat=items[id(v)].cat;autoAngle=!manual;tool='put'
+ cameraOpen=false;clearSelection();close();bar()
+ if(id(v)===45&&autoAngle)notify('やねの あいだを なぞって てっぺんを のせよう',1700)
  if(isPlan(id(v))){inside=null;cut=31;cam.zoom=Math.min(cam.zoom,id(v)===138?.82:.58);cam.y=5;renderer.sync(w,h);notify('おきたい ばしょを タップしてね')}
 }
 function focus(x,y,z,lock=false){cam.x=x+.5;cam.z=z+.5;cam.y=y+1;follow=lock;renderer.dirty=true}
 function enterBuild(){
- resetTouch();building=true;follow=false;tool='put';style='line';cut=31
+ resetTouch();cameraOpen=false;autoAngle=true;building=true;follow=false;tool='put';style='line';cut=31
  recent=inside?[...furniture]:[...palette];selection=recent[0];cat=items[selection].cat
  if(inside){cam.x=(inside.left+inside.right+1)/2;cam.z=(inside.back+inside.front+1)/2;cam.y=inside.y+.3;cam.e=.89;cam.a=.12;cam.zoom=.85}
  else{
@@ -247,7 +280,7 @@ function leaveBuild(){
 function tourAction(stage){
  close()
  if(stage===4&&building){leaveBuild();notify('つくる で つみきを ならべてみよう！')}
- if(stage===0){enterBuild();notify('かぐを えらんで ゆかを タップ')}
+ if(stage===0){enterBuild();notify('かぐを たなから ひっぱってみよう')}
  if(stage===1){if(building)leaveBuild();cam.a=0;renderer.sync(w,h);notify('ひだりの まるを したへ すべらせよう')}
  if(stage===2||stage===3){
   if(!building)enterBuild()
@@ -319,39 +352,58 @@ function onAction(act){
  if(op==='finishSurface'){
   let [floor,v]=val.split(',').map(Number);close();commit(repaintRoom(town.map,inside,v,!!floor));return
  }
- if(op==='style'){style=['line','rect','replace'][j];tool='put';clearSelection();close();bar();notify(['せんを ひこう','ゆかを ひろげよう','なぞって はりかえよう'][j]);return}
+ if(op==='style'){
+  style=['line','rect','replace'][j]
+  tool='put';clearSelection();close();bar()
+  notify(({line:'なぞって ならべよう',rect:'ななめに なぞって ひろげよう',replace:'なぞって はりかえよう'})[style],1050);return
+ }
+ if(op==='view'){cameraOpen=!cameraOpen;cameraBar();return}
+ if(op==='release'){tool='put';cameraOpen=false;clearSelection();bar();return}
  if(op==='brush'){selection=code(id(selection),rot(selection),j);tool='paint';clearSelection();close();bar();notify('ぬりたい ところを なぞってね');return}
  if(op==='dye'&&picked){dyeing=!dyeing;contexts();return}
- if(op==='recolor'&&picked){
-  const v=town.map.get(picked)
-  if(tint(v)!==j){commit([[picked,code(id(v),rot(v),j)]]);animations.delete(picked);contexts()}
+ if((op==='recolor'||op==='rotate')&&picked){
+  const v=town.map.get(picked),next=op==='rotate'?code(id(v),rot(v)+1,tint(v)):code(id(v),rot(v),j)
+  if(v!==next){
+   commit([[picked,next]])
+   if(op==='recolor')animations.delete(picked)
+   if(id(selection)===id(v)||movable(id(v))){
+    if(id(selection)!==id(v))autoAngle=true
+    remember(next);cat=items[id(v)].cat
+    if(op==='rotate')autoAngle=false
+   }
+   contexts()
+  }
   return
  }
- if(op==='discard'&&picked){commit([[picked,0]]);return clearSelection()}
- if(op==='copy'&&picked){let v=town.map.get(picked);choose(v);autoAngle=false;notify('おきたい ところを タップしてね');return}
+ if(op==='discard'&&picked){commit(pack(picked));clearSelection();belt();return}
+ if(op==='copy'&&picked){const v=town.map.get(picked);choose(v,true);notify('おきたい ところを タップしてね',1050);return}
  if(op==='rotate'){
-  if(picked){let v=town.map.get(picked);commit([[picked,code(id(v),rot(v)+1,tint(v))]]);return}
-  selection=code(id(selection),rot(selection)+1,tint(selection));autoAngle=false
+  remember(code(id(selection),rot(selection)+1,tint(selection)))
+  autoAngle=false
   if(pending)draft(...pending.origin)
-  return
+  belt();return
  }
  if(op==='pan'||op==='erase'){
-  clearSelection();tool=tool===op?'put':op;style='line';bar()
+  clearSelection();tool=tool===op?'put':op;cameraOpen=false;bar()
   if(tool!=='put')notify(tool==='pan'?'すべらせて みまわすよ':'けしたい ところを なぞってね',1100)
   return
  }
- if(op==='slice')return panel('やねと たかさ','layers','<div class="row">'+button('cut:31','ぜんぶ みる')+button('room','おへやを みる')+'</div><small>みせたい だんを えらんでね</small><div class="row">'+Array.from({length:31},(_,i)=>button('cut:'+i,''+(i+1),i===cut)).join('')+'</div>')
+ if(op==='slice')return panel('やねと たかさ','layers','<div class="row">'+button('cut:31','ぜんぶ みる',!inside&&cut===31)+button('room','おへやを みる',!!inside)+button('levels','だんを えらぶ')+'</div>')
+ if(op==='levels')return panel('みせたい だん','layers','<div class="row">'+Array.from({length:31},(_,i)=>button('cut:'+i,''+(i+1),i===cut)).join('')+'</div>')
  if(op==='room'){
-  inside=room(town.map,key(cam.x|0,Math.max(3,Math.round(cam.y-1)),cam.z|0))||room(town.map,key(cam.x|0,3,cam.z|0))||room(town.map,town.player.k)
-  cut=inside?31:3;cam.y=inside?.y||3;clearSelection();close();return
+  const r=roomAtView(town.map,cam)
+  close()
+  if(!r){notify('おうちを まんなかに うつしてね');return}
+  inside=r;cut=31;cam.x=(r.left+r.right+1)/2;cam.z=(r.back+r.front+1)/2;cam.y=r.y+.3;cam.e=.89
+  clearSelection();tool='put';cat=3;recent=[...furniture];selection=recent[0];autoAngle=true;bar();return
  }
- if(op==='cut'){cut=j;inside=null;cam.y=j===31?4.7:j+.8;clearSelection();close();return}
+ if(op==='cut'){cut=j;inside=null;cam.y=j===31?4.7:j+.8;clearSelection();close();bar();return}
  if(op==='confirm'&&pending){
   const {entries,origin}=pending;clearSelection();commit(entries,origin);chime();return
  }
- if(op==='cancel')return clearSelection()
+ if(op==='cancel'){clearSelection();belt();return}
  if(op==='undo'||op==='redo'){
-  clearSelection();animations.clear()
+  clearSelection();belt();animations.clear()
   if(town.undo(op==='redo')){resetWorld();notify(op==='undo'?'もどしたよ':'やりなおしたよ',700)}
   else notify('これいじょう ないよ',700)
   return
@@ -360,6 +412,8 @@ function onAction(act){
  if(op==='tilt')cam.e=cam.e<.5?.74:cam.e<.9?1.24:.36
  if(op==='focus'){focus(...pos(town.player.k),!building);cam.e=building?.8:.58;cam.a=.18;cam.zoom=.91;cut=31;inside=room(town.map,town.player.k)}
  if(!building)zoom=inside?cam.zoom/1.1:cam.zoom
+ if(building&&op==='focus')cameraOpen=false
+ if(building&&op==='focus')cameraBar()
  renderer.sync(w,h)
 }
 function resetWorld(){
@@ -423,7 +477,10 @@ function commit(entries,origin){
  burst(x+.5,y+.55,z+.5,additions.length?i===4?'d3c9b6':i===1?'b8f579':'fff0a2':items[old]?.col||'deb884',origin?24:8)
  if(origin){quietUntil=t+1.05;for(let j=0;j<6;j++)pluck([0,4,7,12,16,19][j],.23,.05,j*.127)}
  if(t-lastNote>.07)knock(i,!additions.length)
- if(y>cam.y+2.2)cam.y=Math.min(31,y+.6)
+ if(y>cam.y+2.2){
+  const [,sy]=renderer.screen(x+.5,y+1,z+.5)
+  if(sy<68)cam.y=Math.min(31,cam.y+(90-sy)/(renderer.unit*renderer.t))
+ }
  resetWorld();progress(entries,origin)
 }
 function draft(x,y,z){
@@ -436,13 +493,12 @@ function surfaces(u,v){
  const [x,y,z]=pos(hit.k),i=id(town.map.get(hit.k))
  return [x,y+(i>=47?0:1),z]
 }
-function target(u,v,value=selection){
- return snap(town.map,renderer.pick(u,v),value,style==='replace',autoAngle)
-}
 function strokeAt(d,u,v){
  const [a,b]=renderer.plane(u,v,d.plane)
  const dx=Math.round(a-d.first[0]),dz=Math.round(b-d.first[1])
- let e=stroke(town.map,d.start,dx,dz,tool==='erase'||tool==='paint',style==='replace',cut,style==='rect')
+ const block=id(selection)<=46&&!isRoof(id(selection))&&tool==='put'
+ let e=stroke(town.map,d.start,dx,dz,tool==='erase'||tool==='paint',block&&style==='replace',cut,block&&style==='rect')
+ if(autoAngle&&tool==='put')e=roofRow(town.map,e,dx,dz,cut)
  if(tool==='paint')e=e.map(([k])=>{const old=town.map.get(k);return [k,code(id(old),rot(old),tint(selection))]})
  if(e.length!==d.entries?.length&&e.length>1&&t-lastNote>.045)knock(id(selection),tool==='erase')
  return e
@@ -453,47 +509,77 @@ function setHandles(entries){
  anchor={base:entries,cross:Math.abs(b[0]-a[0])>=Math.abs(b[2]-a[2])?2:0,k:entries[Math.floor(entries.length/2)][0]}
  contexts()
 }
-function lift(d){
- if(!d.hit||pos(d.hit.k)[1]===0||d!==drag||d.moved||d.tray)return
- const k=d.hit.k
- if(!town.map.has(k))return
- d.lift=k;d.value=town.map.get(k);d.entries=[[k,d.value]]
- clearSelection();renderer.dirty=true;pluck(15,.21)
+function onTop(k){
+ const top=town.map.get(k+L)
+ return tables(id(town.map.get(k)))&&small(id(top))?top:0
 }
+function pack(k){return onTop(k)?[[k+L,0],[k,0]]:[[k,0]]}
+// Drag on a toy to move it. A stationary hold on a block opens its editor
+// only on release, so pausing before a stroke cannot tear up the floor.
 function beginBuild(d){
  const {x,y}=d
  if(tool==='pan')return
- const repeat=tool==='put'&&id(selection)<=46&&stack&&t-stack.time<.55&&Math.hypot(x-stack.u,y-stack.v)<20&&town.map.get(stack.k)===selection
+ $('notice').classList.remove('show')
+ const m=town.map,i=id(selection)
+ const repeat=tool==='put'&&i<=46&&stack&&t-stack.time<.55&&Math.hypot(x-stack.u,y-stack.v)<16&&m.get(stack.k)===selection
  const hit=d.hit=repeat?{k:stack.k,n:[0,1,0]}:renderer.pick(x,y)
  if(!hit)return
- const m=town.map,k=hit.k,o=id(m.get(k)),i=id(selection)
- if(tool==='put'&&isPlan(i)){
-  d.origin=surfaces(x,y);return
+ const k=hit.k,o=id(m.get(k))
+ if(picked){
+  if(movable(o)||o>=47&&o<=52){d.select=k;d.value=m.get(k)}
+  else d.dismiss=true
+  return
  }
- if(tool==='put'&&wantsContext(i,o)){
-  d.select=k
- }else{
-  let start=tool==='put'?target(x,y):[...pos(k),selection]
-  if(repeat){
-   let [a,b,c]=pos(stack.k)
-   if(b<cut&&!m.has(stack.k+L))start=[a,b+1,c,selection]
+ if(tool==='put'&&isPlan(i)){d.origin=surfaces(x,y);return}
+ const replace=style==='replace'&&i<=46
+ if(tool==='put'&&!replace){
+  if((movable(o)||o>=47&&o<=52&&!(structural(i)&&(o===47||o===48)))&&!(small(i)&&tables(o)&&!m.has(k+L))){
+   d.select=k;d.value=m.get(k);return
   }
-  if(start){
-   d.start=start;d.plane=start[1]+(tool!=='put'||style==='replace'?1:0)
-   d.first=renderer.plane(x,y,d.plane);d.entries=strokeAt(d,x,y)
+  if(o>=37||o>8&&town.changes.has(k)){
+   d.timer=setTimeout(()=>{
+    if(d===drag&&!d.moved){d.edit=k;d.entries=[];pluck(14,.12)}
+   },400)
   }
  }
- if(tool==='put'&&(o>=47||o>8&&town.changes.has(k)))d.timer=setTimeout(()=>lift(d),360)
+ let start=tool==='put'?snap(m,hit,selection,replace,autoAngle):[...pos(k),selection]
+ if(repeat){
+  let [a,b,c]=pos(stack.k)
+  if(b<cut&&!m.has(stack.k+L))start=[a,b+1,c,selection]
+ }
+ if(start){
+  d.start=start;d.plane=start[1]+(tool!=='put'||replace?1:0)
+  d.first=renderer.plane(x,y,d.plane)
+  d.entries=strokeAt(d,x,y)
+ }
 }
-function wantsContext(i,o){return o>=47&&!(small(i)&&tables(o))&&!(o>=122&&o<=129)&&style!=='replace'}
 function buildMove(d,x,y){
- if(d.lift||d.tray){
-  let value=d.value
+ if(d.select&&!d.lift){
+  d.lift=d.select
+  d.carry=onTop(d.lift)
+  animations.delete(d.lift)
+  clearSelection();renderer.dirty=true;pluck(15,.21)
+ }
+ if(!d.lift&&!d.tray&&d.start&&tool==='put'&&decor(id(selection))){
+  d.follow=true;d.value=selection
+ }
+ if(d.lift||d.tray||d.follow){
+  const value=d.value
   if(isPlan(id(value))){d.origin=surfaces(x,y);if(d.origin)draft(...d.origin);return}
+  d.returning=!!d.lift&&y>=$('belt').getBoundingClientRect().top
+  $('belt').classList.toggle('returning',d.returning)
+  if(d.returning){d.entries=[];return}
   const hit=renderer.pick(x,y)
-  let dst=snap(town.map,hit,value,false,!d.lift)
-  if(!dst&&d.lift)dst=[...pos(d.lift),value]
+  d.home=d.lift&&(hit?.k===d.lift||d.carry&&hit?.k===d.lift+L)
+  if(d.home){d.entries=[];return}
+  const dst=snap(town.map,hit,value,false,d.lift?[53,86].includes(id(value)):autoAngle)
   d.entries=dst?stroke(town.map,dst,0,0,false,false,cut):[]
+  if(d.tray&&autoAngle)d.entries=roofRow(town.map,d.entries,0,0,cut)
+  if(d.carry&&d.entries.length){
+   const k=d.entries[0][0]
+   if(pos(k)[1]>=cut||town.map.has(k+L))d.entries=[]
+   else d.entries.push([k+L,d.carry])
+  }
  }else if(tool==='pan'||d.pan)pan(d.u,d.v,x,y)
  else if(tool==='put'&&isPlan(id(selection))){d.origin=surfaces(x,y);if(d.origin)draft(...d.origin)}
  else if(d.start)d.entries=strokeAt(d,x,y)
@@ -501,31 +587,43 @@ function buildMove(d,x,y){
 function buildEnd(d){
  clearTimeout(d.timer)
  if(tool==='pan'||d.pan)return
+ $('belt').classList.remove('returning')
  if(d.lift)renderer.dirty=true
- if(d.lift&&!d.moved||d.select&&!d.lift){
-  clearSelection();picked=d.lift||d.select;contexts();return
+ if(d.dismiss){clearSelection();belt();return}
+ if((d.edit||d.select)&&!d.moved){
+  const k=d.edit||d.select,already=picked===k
+  clearSelection()
+  belt()
+  if(!already){picked=k;contexts()}
+  return
  }
  if(tool==='put'&&isPlan(id(selection))){
   if(d.origin)draft(...d.origin)
   return
  }
- let entries=d.entries||[]
+ const entries=d.entries||[]
+ if(d.lift){
+  if(d.returning){commit(pack(d.lift));pluck(5,.15);return}
+  if(!entries.length){if(!d.home)notify('そこには おけないよ',850);return}
+  if(entries[0][0]===d.lift)return
+  entries.unshift([d.lift,0])
+  if(d.carry)entries.unshift([d.lift+L,0])
+ }
  if(!entries.length)return
  const [k,v]=entries.at(-1)
- if(d.lift){
-  if(d.lift===k)return
-  const above=town.map.get(d.lift+L)
-  if(tables(id(d.value))&&small(id(above))&&!town.map.has(k+L)&&pos(k)[1]<31)entries.push([d.lift+L,0],[k+L,above])
-  entries.unshift([d.lift,0])
- }
+ const editing=!!picked
  clearSelection();commit(entries)
- if(tool==='put'&&v){
+ if(editing)belt()
+ if(tool==='put'&&v&&!d.lift){
   if(id(v)<=46){
-   stack={u:d.x,v:d.y,k,time:t};setHandles(entries.filter(e=>e[1]))
-   if(!town.visited.has('stack')&&entries.length>1){
-    town.visited.add('stack');notify('きいろの ↑ を ひっぱって かべに しよう！',3100)
+   stack={u:d.x,v:d.y,k,time:t}
+   if(!isRoof(id(v)))setHandles(entries)
+   if(!town.visited.has('stack')&&entries.length>1&&anchor){
+    town.visited.add('stack');notify('きいろの ↑ を ひっぱって かべに しよう！',1850)
    }
-  }else{picked=k;contexts()}
+  }else if(!town.visited.has('furnish')&&decor(id(v))&&town.stage!==0){
+   town.visited.add('furnish');notify('ひっぱって いどう ・ タップで いろや むき',1700)
+  }
  }
 }
 function interact(g){
@@ -561,7 +659,7 @@ function releasePad(){
  Object.assign($('pad').style,{left:'',top:'',bottom:''});$('pad').firstElementChild.style.transform=''
 }
 function resetTouch(){
- backdropTouch=null;buttons.reset()
+ $('belt').classList.remove('returning');backdropTouch=null;buttons.reset()
  if(drag?.lift)renderer.dirty=true
  clearTimeout(drag?.timer);releasePad();keys.clear();pointers.clear();trayDrag=null;drag=pinch=lookTouch=handle=null
 }
@@ -593,7 +691,7 @@ view.addEventListener('pointerdown',e=>{
  pointers.set(p,[x,y])
  if(pointers.size>=2){
   clearTimeout(drag?.timer);if(drag?.lift)renderer.dirty=true
-  drag=null;pinch=gesture();return
+  $('belt').classList.remove('returning');drag=null;pinch=gesture();return
  }
  drag={x,y,u:x,v:y,moved:false,pan:e.button===2}
  if(building&&!drag.pan)beginBuild(drag)
@@ -613,7 +711,7 @@ view.addEventListener('pointermove',e=>{
  if(!drag)return
  if(Math.hypot(x-drag.x,y-drag.y)>7)drag.moved=true
  if(drag.moved){
-  clearTimeout(drag.timer)
+  drag.edit=null;clearTimeout(drag.timer)
   if(!building){cam.a+=(drag.u-x)*.008;cam.e=clamp(cam.e+(y-drag.v)*.005,.32,1.36);renderer.sync(w,h)}
   else buildMove(drag,x,y)
  }
@@ -636,7 +734,7 @@ view.addEventListener('pointercancel',e=>{
  if(padTouch?.id===e.pointerId)return releasePad()
  if(!pointers.delete(e.pointerId))return
  if(drag?.lift)renderer.dirty=true
- clearTimeout(drag?.timer);drag=null
+ $('belt').classList.remove('returning');clearTimeout(drag?.timer);drag=null
  if(!pointers.size)pinch=null
 })
 view.addEventListener('wheel',e=>{e.preventDefault();cam.zoom=clamp(cam.zoom*Math.exp(-e.deltaY*.001),.38,1.96);if(!building)zoom=inside?cam.zoom/1.1:cam.zoom;renderer.sync(w,h)},{passive:false})
@@ -684,8 +782,8 @@ $('belt').addEventListener('pointermove',e=>{
  }
  if(d.mode==='slide')$('tray').scrollLeft=d.scroll-dx
  if(d.mode==='drop'){
-  if(!drag){selection=d.value;tool='put';style='line';clearSelection();drag={tray:true,value:d.value};pluck(9)}
-  buildMove(drag,e.clientX,e.clientY-24)
+  if(!drag){if(selection!==d.value)autoAngle=true;selection=d.value;cat=items[id(selection)].cat;tool='put';clearSelection();drag={tray:true,value:d.value};pluck(9)}
+  buildMove(drag,e.clientX,e.clientY)
  }
 })
 $('belt').addEventListener('pointerup',e=>{
@@ -753,7 +851,7 @@ function position(el,target,pointer=false){
   const p=town.player
   obstacles.push(projected(renderer,[[0,1,0,1.25,2,1.25]],p.x,p.y+(p.air||0),p.z))
  }
- const inset=Math.max(10,$('left').getBoundingClientRect().left)
+ const inset=Math.max(10,$(building?'tools':'left').getBoundingClientRect().left)
  const height=el.offsetHeight
  const {x,y}=placePanel(target,el.offsetWidth,height,w,h,obstacles,inset,pointer)
  const bottom=y+height/2
@@ -816,13 +914,15 @@ function hints(){
   if(b.getAttribute('aria-label')!==label){b.innerHTML=icon('heart')+label;b.setAttribute('aria-label',label)}
  }else{
   show('hint',false)
-  if(picked){highlight(picked);itemPanel($('context'),picked)}
+  if(picked)highlight(picked)
+  if(drag?.edit)highlight(drag.edit)
+  if((drag?.lift||drag?.tray||drag?.follow)&&drag.entries?.length)highlight(drag.entries[0][0])
   if(anchor&&!handle)itemPanel($('grip'),anchor.k)
  }
 }
 function sky(env){
  const line=title ? .22 : clamp((.53-cam.e)*1.3,0,.28)
- if(line<=0||inside)return
+ if(line<=0||inside||building)return
  const b=h*line,g=ctx.createLinearGradient(0,0,0,b*1.25)
  const dark=env.dark>.55
  g.addColorStop(0,dark?'#263260':env.sunset>.6?'#ffac8c':env.rain?'#92b3cb':'#70c9ed')
@@ -849,10 +949,15 @@ function renderWorld(env){
  if(sig!==roomKey){roomKey=sig;renderer.dirty=true}
  renderer.room=r
  const omit=new Set()
- if(drag?.lift)omit.add(drag.lift)
+ if(drag?.lift){
+  omit.add(drag.lift)
+  if(drag.carry)omit.add(drag.lift+L)
+ }
+ renderer.movingKeys=new Set(omit)
  for(let [k,f] of animations){
   const s=t-f.start
   if(s>.32||m.get(k)!==f.v){animations.delete(k);renderer.dirty=true;continue}
+  if(omit.has(k))continue
   omit.add(k);if(s<0)continue
   const [x,y,z]=pos(k),i=id(f.v)
   if(y>limit)continue
@@ -894,10 +999,12 @@ function renderWorld(env){
  }
  if(building){
   let entries=handle?.entries||drag?.entries||pending?.entries||[]
-  const above=drag&&(drag.lift||drag.tray) ? .27 : .025
+  const held=drag&&(drag.lift||drag.tray||drag.follow)&&!pending
+  const above=held?.52+.06*Math.sin(t*8):.025
   for(let [k,v] of entries.slice(0,1800)){
    let [a,b,c]=pos(k)
-   renderer.add(ghost,v?model(v):[[0,.5,0,1.03,1.03,1.03,'ff5843',0]],a+.5,b+above,c+.5)
+   if(held)renderer.add(actors,[[0,.02,0,.73,.023,.52,'ae895b',0]],a+.5,b,c+.5)
+   renderer.add(held?actors:ghost,v?model(v):[[0,.5,0,1.03,1.03,1.03,'ff5843',0]],a+.5,b+above,c+.5)
   }
  }
  for(let f of puffs){

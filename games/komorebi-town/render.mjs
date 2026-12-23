@@ -1,5 +1,5 @@
-import {Software} from './software.mjs?v=227'
-import {nearSides,roomLayer} from './build.mjs?v=227'
+import {Software} from './software.mjs?v=228'
+import {nearSides,roomLayer} from './build.mjs?v=228'
 import {model,connected} from './models.mjs?v=225'
 import {N,L,pos,id,hash,key,valid} from './world.mjs?v=225'
 export const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
@@ -144,15 +144,16 @@ export class Renderer{
   for(let [k,v] of (m.around?m.around(c.x,c.z,range):m)){
    const [x,y,z]=pos(k),i=id(v)
    if(y>cut||Math.abs(x-c.x)>range||Math.abs(z-c.z)>range)continue
-   if(this.omit?.has(k))continue
+   if(this.movingKeys?.has(k))continue
+   const animating=this.omit?.has(k)
    const layer=roomLayer(this.room,x,y,z,sides),near=layer==='near'
    if(layer==='roof')continue
-   if(i===48){this.doors.push([x,y,z,v,near]);if(!near)bounds.push([k,x+.5,y+1,z+.5,1,2,1]);continue}
+   if(i===48){if(!animating)this.doors.push([x,y,z,v,near]);if(!near)bounds.push([k,x+.5,y+1,z+.5,1,2,1]);continue}
    if(opaque(i)&&(!this.room||y<this.room.y-1)&&y<cut&&opaque(id(m.get(k+L)))&&x&&x<255&&z&&z<255&&[1,-1,N,-N].every(t=>opaque(id(m.get(k+t)))))continue
    const boxes=connected(m,k,v,x,z,Math.abs(x-c.x)+Math.abs(z-c.z)>20)
    // Transparent walls are visual only. A tap still reaches the furniture.
    if(near){this.add(i===47?this.panes:this.veil,boxes,x+.5,y,z+.5);continue}
-   this.add(data,boxes,x+.5,y,z+.5)
+   if(!animating)this.add(data,boxes,x+.5,y,z+.5)
    if(i===5)this.water.push([x,y,z])
    if(i===49)this.smoke.push([x+.5,y+1.3,z+.5])
    if([47,64,94,110,106].includes(i))this.lights.push([x+.5,y+(i===94?2:.65),z+.5])
