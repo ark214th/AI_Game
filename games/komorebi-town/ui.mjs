@@ -1,6 +1,6 @@
 import {model,actor} from './models.mjs?v=225'
 import {items,id} from './world.mjs?v=225'
-import {rgb} from './render.mjs?v=225'
+import {rgb} from './render.mjs?v=227'
 const glyph={
  up:'M5 12L12 5L19 12M12 5V21',
  jump:'M4 19Q12 22 20 19M6 9L12 3L18 9M12 3V16',

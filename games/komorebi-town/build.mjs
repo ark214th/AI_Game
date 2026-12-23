@@ -36,10 +36,16 @@ export function room(m,k){
  }
  return {left:edge(-1,0),right:edge(1,0),back:edge(0,-1),front:edge(0,1),y}
 }
-export function hidden(r,x,y,z,cam){
- if(!r||x<r.left-1||x>r.right+1||z<r.back-1||z>r.front+1)return false
- if(y>=r.y+3)return true
- return y>=r.y&&((Math.cos(cam.a)>.08&&z===r.front)||(Math.cos(cam.a)<-.08&&z===r.back)||(Math.sin(cam.a)>.15&&x===r.right)||(Math.sin(cam.a)<-.15&&x===r.left))
+// Use the same side mask for scene invalidation and for the cutaway itself.
+export function nearSides(angle){
+ const c=Math.cos(angle),s=Math.sin(angle)
+ return (c>.08?1:c<-.08?2:0)|(s>.15?4:s<-.15?8:0)
+}
+export function roomLayer(r,x,y,z,sides){
+ if(!r||y<r.y||x<r.left-1||x>r.right+1||z<r.back-1||z>r.front+1)return 'solid'
+ if(y>=r.y+3)return 'roof'
+ if(x<r.left||x>r.right||z<r.back||z>r.front)return 'solid'
+ return (sides&1&&z===r.front)||(sides&2&&z===r.back)||(sides&4&&x===r.right)||(sides&8&&x===r.left)?'near':'solid'
 }
 export function blueprint(m,v,x,y,z){
  const changes=new Map(),parts=plan(id(v),rot(v),tint(v))

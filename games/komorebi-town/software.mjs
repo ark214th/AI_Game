@@ -13,6 +13,7 @@ export class Software {
   this.depth=new Float32Array(w*h)
   this.savedDepth=new Float32Array(w*h)
   this.saved=new Uint32Array(w*h)
+  this.backdrop=null
   this.tag=''
  }
  // Each face is a parallelogram. Interpolate depth over its horizontal spans.
@@ -31,7 +32,10 @@ export class Software {
    let q=z+a*(lo+.5-x)+b*f,idx=j*this.w+lo
    for(let i=lo;i<hi;i++,idx++,q+=a)if(q>this.depth[idx]){
     this.depth[idx]=q
-    this.pixels[idx]=alpha?(((this.pixels[idx]>>>1)&0x7f7f7f7f)+((color>>>1)&0x7f7f7f7f))|0xff000000:color
+    if(alpha&&alpha!==true){
+     const bg=this.backdrop[idx],a=alpha,b=1-a
+     this.pixels[idx]=0xff000000|((bg&255)*b+(color&255)*a)|((((bg>>8)&255)*b+((color>>8)&255)*a)<<8)|((((bg>>16)&255)*b+((color>>16)&255)*a)<<16)
+    }else this.pixels[idx]=alpha?(((this.pixels[idx]>>>1)&0x7f7f7f7f)+((color>>>1)&0x7f7f7f7f))|0xff000000:color
    }
   }
  }
@@ -94,6 +98,12 @@ export class Software {
   }
   this.boxes(r,ripples,env,false)
   this.boxes(r,actors,env,false);if(ghost.length)this.boxes(r,ghost,env,false,true)
+  const layers=r.layers()
+  if(layers.length){
+   this.backdrop??=new Uint32Array(this.pixels.length)
+   this.backdrop.set(this.pixels)
+   for(const [data,opacity] of layers)this.boxes(r,data,env,false,opacity)
+  }
   this.buf.putImageData(this.image,0,0)
   this.ctx.drawImage(this.temp,0,0,r.canvas.width,r.canvas.height)
  }

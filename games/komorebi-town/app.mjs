@@ -1,14 +1,15 @@
 import {bindButtons} from './buttons.mjs?v=226'
 import {N,L,isPlan,ford,plot,river,route,canStand,key,pos,id,rot,tint,code,valid,items,categories,group,paint,plan,pass,walkable,hash,turn,nearest} from './world.mjs?v=225'
 import {Town,places,distance} from './life.mjs?v=225'
-import {Renderer,clamp} from './render.mjs?v=225'
-import {model,actor,folk} from './models.mjs?v=225'
-import {$,icon,btn,tile,thumbs,thumbnail} from './ui.mjs?v=225'
+import {Renderer,clamp} from './render.mjs?v=227'
+import {projected,placePanel} from './layout.mjs?v=227'
+import {model,actor,folk,connected} from './models.mjs?v=225'
+import {$,icon,btn,tile,thumbs,thumbnail} from './ui.mjs?v=227'
 const view=$('view'),fx=$('fx'),ctx=fx.getContext('2d'),pi=Math.PI
 let renderer
 try{renderer=new Renderer(view)}catch(e){$('boot').textContent=e.message;throw e}
 import {controls,jump} from './motion.mjs?v=225'
-import {room,blueprint,snap,stroke,stretch,repaintRoom,decor,tables,small} from './build.mjs?v=225'
+import {nearSides,room,blueprint,snap,stroke,stretch,repaintRoom,decor,tables,small} from './build.mjs?v=227'
 const cam=renderer.cam,storage='komorebi.v2.',names=['こもれび','あおぞら','ほしぞら','こもれび','あおぞら','ほしぞら']
 let w,h,scale,t=0,last=0,slot=0,town,building=false,cut=31,cat=3,selection=11,tool='put',style='line',follow=true,inside=null,title=true
 let recent=[],pending=null,drag=null,pinch=null,goalMark=null,anchor=null,picked=null,stack=null,zoom=.93
@@ -161,13 +162,16 @@ function prompt(){
  const el=$('prompt');show('prompt',!!pending)
  if(pending)el.innerHTML='<span>'+items[id(selection)].name+(pending.overwrite?' ・ うわがき':'')+'</span>'+circle('rotate','right','まわす')+circle('cancel','close','やめる')+btn('confirm','ok','ここに おく','primary')
 }
+let dyeing=false
 function contexts(){
  show('context',!!picked&&building);show('grip',!!anchor&&building)
- if(picked)$('context').innerHTML=circle('rotate','right','まわす')+circle('dye','palette','いろ')+circle('copy','copy','コピー')+circle('discard','erase','けす','discard')+circle('cancel','ok','できた')
+ if(picked)$('context').innerHTML=dyeing?
+  colors(tint(town.map.get(picked)),'recolor')+circle('dye','ok','いろを きめる'):
+  circle('rotate','right','まわす')+circle('dye','palette','いろ')+circle('copy','copy','コピー')+circle('discard','erase','けす','discard')+circle('cancel','ok','できた')
  if(anchor)$('grip').innerHTML='<button data-axis="1" aria-label="うえに のばす">'+icon('up')+'</button><button data-axis="'+anchor.cross+'" aria-label="よこに のばす" class="stretch">↔</button>'
 }
 function clearSelection(){
- pending=anchor=picked=stack=null;prompt();contexts()
+ dyeing=false;pending=anchor=picked=stack=null;prompt();contexts()
 }
 function panel(title,glyph,content,head=''){
  resetTouch();$('notice').classList.remove('show')
@@ -317,8 +321,12 @@ function onAction(act){
  }
  if(op==='style'){style=['line','rect','replace'][j];tool='put';clearSelection();close();bar();notify(['せんを ひこう','ゆかを ひろげよう','なぞって はりかえよう'][j]);return}
  if(op==='brush'){selection=code(id(selection),rot(selection),j);tool='paint';clearSelection();close();bar();notify('ぬりたい ところを なぞってね');return}
- if(op==='dye'&&picked)return panel('いろを えらぶ','palette',colors(tint(town.map.get(picked)),'recolor'))
- if(op==='recolor'&&picked){let v=town.map.get(picked);close();commit([[picked,code(id(v),rot(v),j)]]);return}
+ if(op==='dye'&&picked){dyeing=!dyeing;contexts();return}
+ if(op==='recolor'&&picked){
+  const v=town.map.get(picked)
+  if(tint(v)!==j){commit([[picked,code(id(v),rot(v),j)]]);animations.delete(picked);contexts()}
+  return
+ }
  if(op==='discard'&&picked){commit([[picked,0]]);return clearSelection()}
  if(op==='copy'&&picked){let v=town.map.get(picked);choose(v);autoAngle=false;notify('おきたい ところを タップしてね');return}
  if(op==='rotate'){
@@ -733,30 +741,83 @@ window.addEventListener('resize',resize)
 window.visualViewport?.addEventListener('resize',resize)
 view.addEventListener('webglcontextlost',e=>{e.preventDefault();autopause=true;pause()})
 view.addEventListener('webglcontextrestored',()=>{renderer=new Renderer(view);Object.assign(renderer.cam,cam);renderer.cam=cam;autopause=false;resize()})
-function position(el,k,up){
- const [x,y,z]=pos(k),[u,v]=renderer.screen(x+.5,y+1,z+.5),edge=el.offsetWidth/2+10
- el.style.left=clamp(u,edge,w-edge)+'px';el.style.top=clamp(v-up,70,h-120)+'px'
+function position(el,target,pointer=false){
+ const ids=building?'#tools,#finish,#belt,#prompt':'#brand,#system,#goal,#actions,.buildBtn,#pad,#hint'
+ const obstacles=[]
+ for(const node of document.querySelectorAll('#left,#right,'+ids)){
+  const r=node.getBoundingClientRect()
+  if(!r.width||!r.height)continue
+  obstacles.push(node.id==='belt'?{left:r.left,right:r.right,top:r.top-14,bottom:r.bottom}:r)
+ }
+ if(pointer&&town.stage===1){
+  const p=town.player
+  obstacles.push(projected(renderer,[[0,1,0,1.25,2,1.25]],p.x,p.y+(p.air||0),p.z))
+ }
+ const inset=Math.max(10,$('left').getBoundingClientRect().left)
+ const height=el.offsetHeight
+ const {x,y}=placePanel(target,el.offsetWidth,height,w,h,obstacles,inset,pointer)
+ const bottom=y+height/2
+ el.style.left=x+'px';el.style.top=(pointer?bottom+Math.sin(t*4)*3:y)+'px'
+ return [x,bottom]
+}
+function highlight(k){
+ const [x,y,z]=pos(k)
+ ctx.save();ctx.beginPath()
+ for(const [dx,dz] of [[0,0],[1,0],[1,1],[0,1]]){
+  const [u,v]=renderer.screen(x+dx,y+.035,z+dz)
+  if(!dx&&!dz)ctx.moveTo(u,v);else ctx.lineTo(u,v)
+ }
+ ctx.closePath();ctx.lineJoin='round';ctx.lineWidth=5;ctx.strokeStyle='#9a58198c';ctx.stroke()
+ ctx.lineWidth=3;ctx.strokeStyle='#ffe454';ctx.stroke();ctx.restore()
+}
+function itemPanel(el,k){
+ const [x,y,z]=pos(k),v=town.map.get(k)
+ const boxes=v?connected(town.map,k,v,x,z):[]
+ const bounds=projected(renderer,[...boxes,[0,0,0,1,0,1]],x+.5,y,z+.5)
+ const [u,bottom]=position(el,bounds)
+ const notice=$('notice')
+ if(notice.classList.contains('show')){
+  const n=notice.getBoundingClientRect()
+  const intersects=(l,t,r,b)=>l<n.right&&r>n.left&&t<n.bottom+8&&b>n.top-8
+  if(intersects(bounds.left,bounds.top,bounds.right,bounds.bottom)||
+     intersects(u-el.offsetWidth/2,bottom-el.offsetHeight,u+el.offsetWidth/2,bottom))notice.classList.remove('show')
+ }
+}
+function marker(){
+ const exit=town.stage===1,el=$('pointer'),text=exit?'でぐち':'はし'
+ if(el.dataset.label!==text){el.innerHTML='<span>'+text+'</span><b></b>';el.dataset.label=text}
+ const [u,v]=renderer.screen(ford[0]+.5,ford[1]+.8,ford[2]+.5)
+ const target=exit?projected(renderer,[[0,1,0,2,2,.36]],40,3,51.5):{left:u,right:u,top:v,bottom:v}
+ const [x,y]=position(el,target,true)
+ if(!exit)return
+ const [a,b]=renderer.screen(40,5,51.5)
+ if(Math.abs(a-x)>12||Math.abs(b-y)>30){
+  ctx.save();ctx.beginPath();ctx.moveTo(x,y-10);ctx.lineTo(a,b)
+  ctx.lineCap='round';ctx.strokeStyle='#fff7d1';ctx.lineWidth=6;ctx.stroke()
+  ctx.strokeStyle='#f6b928';ctx.lineWidth=3;ctx.stroke();ctx.restore()
+ }
+ const [l,r]=renderer.screen(40,3.05,51),size=renderer.unit*1.3
+ ctx.save();ctx.translate(l,r);ctx.scale(1,renderer.s)
+ const glow=ctx.createRadialGradient(0,0,0,0,0,size)
+ glow.addColorStop(0,'rgba(255,240,85,'+(.44+.1*Math.sin(t*4))+')')
+ glow.addColorStop(1,'rgba(255,218,53,0)')
+ ctx.fillStyle=glow;ctx.fillRect(-size,-size,size*2,size*2);ctx.restore()
 }
 function hints(){
  if(title)return
- const goal=town.stage===1?[40,3,52]:town.stage===2?ford:null
- show('pointer',!!goal&&!pending&&!building)
+ const goal=(town.stage===1||town.stage===2)&&!pending&&!building
+ show('pointer',goal)
  $('pointer').dataset.stage=town.stage
- if(goal&&!pending){
-  const [x,y,z]=goal,[a,b]=renderer.screen(x+.5,y+.8,z+.5),el=$('pointer')
-  const text=town.stage===1?'でぐち':town.stage===2?'はし':'おうち'
-  if(el.dataset.label!==text){el.innerHTML='<span>'+text+'</span><b></b>';el.dataset.label=text}
-  el.style.left=clamp(a,82,w-82)+'px';el.style.top=(clamp(b,110,h-95)+Math.sin(t*4)*5)+'px'
- }
  if(!building){
   const hint=['「つくる」で かぐを おこう','ひだりの まるで ドアへ あるこう','「はし」の しるしを タップしてね','ポルの おうちを つくろう'][town.stage]
   show('hint',!!hint);if(hint)$('hint').textContent=hint
+  if(goal)marker()
   const label=nearby?.name||'しらべる',b=$('actions').querySelector('[data-do=act]')
   if(b.getAttribute('aria-label')!==label){b.innerHTML=icon('heart')+label;b.setAttribute('aria-label',label)}
  }else{
   show('hint',false)
-  if(picked)position($('context'),picked,36)
-  if(anchor&&!handle)position($('grip'),anchor.k,41)
+  if(picked){highlight(picked);itemPanel($('context'),picked)}
+  if(anchor&&!handle)itemPanel($('grip'),anchor.k)
  }
 }
 function sky(env){
@@ -784,7 +845,7 @@ function renderWorld(env){
  const p=town.player,m=town.map,actors=[],ghost=[]
  renderer.moving=!building&&p.speed>.1
  const limit=building?cut:31,r=inside
- const sig=r?[r.left,r.right,r.back,r.front,r.y,Math.round(Math.sin(cam.a)*3),Math.round(Math.cos(cam.a)*4)].join():''
+ const sig=r?[r.left,r.right,r.back,r.front,r.y,nearSides(cam.a)].join():''
  if(sig!==roomKey){roomKey=sig;renderer.dirty=true}
  renderer.room=r
  const omit=new Set()
@@ -802,11 +863,18 @@ function renderWorld(env){
  }
  renderer.omit=omit
  if(renderer.dirty||renderer.cut!==limit)renderer.build(m,limit)
- for(let [x,y,z,v] of renderer.doors){
+ renderer.doorPanels.length=0
+ if(town.stage===1&&!building)renderer.add(actors,[[0,0,0,1.96,.04,.32,'ffcf36',3],[0,.025,0,1.7,.015,.09,'fff6be',3]],40,3.03,50.99)
+ for(let [x,y,z,v,near] of renderer.doors){
   let k=key(x,y,z),open=town.people.some(f=>Math.hypot(f.x-x-.5,f.z-z-.5)<1.48&&Math.abs(f.y-y)<1.5)
   let f=doors.get(k)||0;f+=(+open-f)*.27;doors.set(k,f)
   let [dx,dz]=turn(x%2 ? -.85 : .85,0,rot(v))
-  renderer.add(actors,model(v),x+.5+f*dx,y,z+.5+f*dz)
+  const u=x+.5+f*dx,w=z+.5+f*dz,boxes=model(v)
+  if(near){
+   // Only the panel and its glass fade. Keep the frame and handle legible.
+   renderer.add(renderer.doorPanels,[boxes[0],boxes[4]],u,y,w)
+   renderer.add(actors,boxes.filter((_,i)=>i!==0&&i!==4),u,y,w)
+  }else renderer.add(actors,boxes,u,y,w)
  }
  for(let f of town.people){
   const [a,b]=renderer.screen(f.x,f.y+2.24,f.z)

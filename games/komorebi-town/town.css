@@ -187,3 +187,11 @@ small{display:block;font-size:11px;color:#947a55;line-height:1.6}
 @media(prefers-reduced-motion:reduce){#belt .tile.on,#sign,#sheet{animation:none}}
 #title~#modal{z-index:4}
 #rotate{z-index:12}
+#context{align-items:center}
+#context .swatches{grid-template-columns:repeat(6,1fr);gap:5px;margin:3px 7px}
+#context .swatches button{min-height:37px;min-width:37px;height:37px;width:37px;color:var(--ink);font-size:11px;box-shadow:0 2px #68462233}
+#context .swatches .on{outline:3px solid #158975}
+#context .swatches svg{width:20px;filter:drop-shadow(0 0 2px white)}
+@media(max-height:540px),(max-width:730px){
+ #context .swatches button{min-height:32px;min-width:32px;height:32px;width:32px}
+}

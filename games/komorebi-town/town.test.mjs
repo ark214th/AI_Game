@@ -3,13 +3,13 @@ import assert from 'node:assert/strict'
 import {key,pos,id,code,items,plan,route,canStand,generate} from './world.mjs?v=225'
 import {Town,decode,encode} from './life.mjs?v=225'
 import {model,actor} from './models.mjs?v=225'
-import {Renderer} from './render.mjs?v=225'
+import {Renderer} from './render.mjs?v=227'
 
 function stamp(a,type,x,z,r=0){
  a.change(plan(type,r).map(([dx,dy,dz,v])=>[key(x+dx,3+dy,z+dz),v]))
 }
 import {controls,jump} from './motion.mjs?v=225'
-import {room,stretch,snap,stroke,blueprint,repaintRoom} from './build.mjs?v=225'
+import {nearSides,roomLayer,room,stretch,snap,stroke,blueprint,repaintRoom} from './build.mjs?v=227'
 test('a bridge connects Pol and a second bridge shortens the route',()=>{
  const a=new Town(),start=a.people[2].k,target=key(52,3,55)
  const path=()=>route(a.map,start,target)
@@ -133,5 +133,44 @@ test('the room cutaway stays open all the way up a two-storey staircase',()=>{
   assert.equal(r.right-r.left,13)
   assert.equal(r.front-r.back,11)
   assert.ok(r.y===3||r.y===7)
+ }
+})
+
+import {projected,placePanel} from './layout.mjs?v=227'
+test('bed and colour palette stay clear of the model and landscape controls',()=>{
+ const r=Object.create(Renderer.prototype)
+ r.cam={x:40,y:3.3,z:46,a:.12,e:.89,zoom:.85}
+ for(const [w,h,inset] of [[932,430,59],[1024,768,16],[1600,740,16],[667,320,16]]){
+  r.sync(w,h)
+  const rect=(left,top,right,bottom)=>({left,top,right,bottom})
+  const controls=[rect(inset,8,inset+90,54),rect(w-inset-98,8,w-inset,54),
+   rect(inset,h*.18,inset+44,h*.6),rect(w-inset-44,h*.18,w-inset,h*.6),rect(inset,h-104,w-inset,h)]
+  for(const [x,z] of [[40,41],[35,42],[40,46],[44,48]])for(const [width,height] of [[231,51],[318,96]]){
+   const bed=projected(r,model(55),x+.5,3,z+.5)
+   const p=placePanel(bed,width,height,w,h,controls,inset)
+   for(const box of [bed,...controls])assert.ok(p.x+width/2<=box.left||p.x-width/2>=box.right||
+    p.y+height/2<=box.top||p.y-height/2>=box.bottom)
+   assert.ok(p.x-width/2>=inset&&p.x+width/2<=w-inset&&p.y-height/2>=0&&p.y+height/2<=h)
+  }
+ }
+})
+test('exit bubble avoids the zoom rail when the door projects underneath it',()=>{
+ const rail={left:834,right:875,top:105,bottom:235}
+ const door={left:820,right:900,top:235,bottom:308}
+ const {x,y}=placePanel(door,78,46,932,430,[rail],59,true)
+ assert.ok(x+39<=rail.left&&y+23<=door.top)
+})
+test('near walls and windows fade without blocking taps, roof stays cut away on rotation',()=>{
+ const r=Object.create(Renderer.prototype)
+ r.cam={x:40,y:4,z:46,a:0,e:.78,zoom:1};r.sync(932,430);r.software={}
+ const m=generate();r.room=room(m,key(40,3,47))
+ for(const angle of [0,-.8,Math.PI,.8]){
+  r.cam.a=angle;r.sync(932,430);r.build(m,31)
+  assert.ok(r.veil.length&&r.panes.length)
+  assert.equal(r.doors.filter(d=>d[4]).length,angle===Math.PI?0:2)
+  const sides=nearSides(angle)
+  assert.equal(roomLayer(r.room,40,7,46,sides),'roof')
+  assert.equal(roomLayer(r.room,33,3,46,sides),angle===-.8?'near':'solid')
+  for(const [k] of r.bounds)assert.equal(roomLayer(r.room,...pos(k),sides),'solid')
  }
 })

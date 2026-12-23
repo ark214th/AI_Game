@@ -1,5 +1,5 @@
-import {Software} from './software.mjs?v=225'
-import {hidden} from './build.mjs?v=225'
+import {Software} from './software.mjs?v=227'
+import {nearSides,roomLayer} from './build.mjs?v=227'
 import {model,connected} from './models.mjs?v=225'
 import {N,L,pos,id,hash,key,valid} from './world.mjs?v=225'
 export const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
@@ -137,15 +137,21 @@ export class Renderer{
  }
  build(m,cut){
   const data=[],c=this.cam,range=this.range(),bounds=this.bounds=[],gl=this.gl
+  const sides=nearSides(c.a)
+  this.veil=[];this.panes=[];this.doorPanels=[]
   this.doors=[];this.built=[c.x,c.z,range];this.lights=[];this.smoke=[];this.fruit=[];this.water=[]
   const opaque=i=>i>0&&i<=36&&i!==5
   for(let [k,v] of (m.around?m.around(c.x,c.z,range):m)){
    const [x,y,z]=pos(k),i=id(v)
-   if(y>cut||Math.abs(x-c.x)>range||Math.abs(z-c.z)>range||hidden(this.room,x,y,z,c))continue
+   if(y>cut||Math.abs(x-c.x)>range||Math.abs(z-c.z)>range)continue
    if(this.omit?.has(k))continue
-   if(i===48){this.doors.push([x,y,z,v]);bounds.push([k,x+.5,y+1,z+.5,1,2,1]);continue}
+   const layer=roomLayer(this.room,x,y,z,sides),near=layer==='near'
+   if(layer==='roof')continue
+   if(i===48){this.doors.push([x,y,z,v,near]);if(!near)bounds.push([k,x+.5,y+1,z+.5,1,2,1]);continue}
    if(opaque(i)&&(!this.room||y<this.room.y-1)&&y<cut&&opaque(id(m.get(k+L)))&&x&&x<255&&z&&z<255&&[1,-1,N,-N].every(t=>opaque(id(m.get(k+t)))))continue
    const boxes=connected(m,k,v,x,z,Math.abs(x-c.x)+Math.abs(z-c.z)>20)
+   // Transparent walls are visual only. A tap still reaches the furniture.
+   if(near){this.add(i===47?this.panes:this.veil,boxes,x+.5,y,z+.5);continue}
    this.add(data,boxes,x+.5,y,z+.5)
    if(i===5)this.water.push([x,y,z])
    if(i===49)this.smoke.push([x+.5,y+1.3,z+.5])
@@ -159,6 +165,7 @@ export class Renderer{
   else{gl.bindBuffer(gl.ARRAY_BUFFER,this.static);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW)}
   this.dirty=false;this.cast=true;this.cut=cut
  }
+ layers(){return [[this.veil,.28],[this.panes,.4],[this.doorPanels,.76]].filter(([data])=>data.length)}
  range(){return Math.min(66,Math.ceil(Math.hypot(this.w,this.h/this.s)/this.unit*.5+7))}
  draw(buffer,n){
   if(!n)return
@@ -190,6 +197,16 @@ export class Renderer{
   if(ghost.length){
    gl.enable(gl.BLEND);gl.uniform1f(U.alpha,.55);gl.depthFunc(gl.LEQUAL)
    dynamic(ghost);gl.depthFunc(gl.LESS);gl.disable(gl.BLEND)
+  }
+  // Blend the closest surface only, even where bricks, windows and trim overlap.
+  const layers=this.layers()
+  if(layers.length){
+   gl.colorMask(false,false,false,false)
+   for(const [data] of layers)dynamic(data)
+   gl.colorMask(true,true,true,true)
+   gl.enable(gl.BLEND);gl.depthFunc(gl.EQUAL)
+   for(const [data,opacity] of layers){gl.uniform1f(U.alpha,opacity);dynamic(data)}
+   gl.depthFunc(gl.LESS);gl.disable(gl.BLEND)
   }
  }
 }
