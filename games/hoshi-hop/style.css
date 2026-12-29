@@ -43,6 +43,12 @@ body {
 #overlay {
   pointer-events: none;
 }
+/* Keep the WebGL drawing buffer at device resolution and match the backdrop in CSS pixels. */
+#scene {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
 #sky {
   background: linear-gradient(#54c0ff, #a4e9ff 48%, #fff1db);
 }
@@ -479,6 +485,12 @@ th {
   height: 11.6%;
   top: 7.25%;
   font-size: calc(5.18 * var(--unit));
+}
+/* Leave space for the ears when the sleeping friend jumps up. */
+#hud:has(#goal[hidden]) .problem {
+  top: 5.1%;
+  height: 9%;
+  font-size: calc(4.35 * var(--unit));
 }
 .problem .dotset {
   max-width: 6.35em;
