@@ -388,7 +388,7 @@ function fit() {
   game?.resize(w)
   if (was) fx = []
 }
-const points = (e) => [(e.clientX - stageRect.left) / scale, (e.clientY - stageRect.top) / scale]
+const points = (e) => [(e.clientX - stageRect.left) / scale, (e.clientY - stageRect.top) / scale, e.timeStamp]
 field.addEventListener('pointerdown', (e) => {
   if (!game || paused || portrait || game.ended || game.clear > 0 || pointer !== null || e.button !== 0)
     return

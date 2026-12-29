@@ -118,3 +118,36 @@ test('stopping after the first touch ends the run, never earns points or an auto
   assert.equal(g.score, 0)
   assert.equal(g.time, 0)
 })
+
+test('ribbon follows finger speed, not catch-up, and holds its peak through braking', () => {
+  for (const [mode, base] of [['mix', 1110], ['practice', 1290]]) {
+    const g = new Arena(800, mode)
+    g.down(65, 245, 0)
+    assert.equal(g.maxInk, base * 1.08)
+    for (let i = 1; i <= 30; i++) g.move(65 + i * 18, 245, i * 10)
+    assert.equal(g.maxInk, base * 1.2)
+    g.move(625, 245, 1300)
+    assert.equal(g.maxInk, base * 1.2)
+    g.up()
+    step(g, 1)
+    g.down(700, 230, 2500)
+    g.move(650, 230, 2900)
+    assert.equal(g.maxInk, base * 1.08)
+  }
+})
+
+test('a wide circle closes before lift, even with a slow final quarter', () => {
+  for (const hz of [30, 60, 120]) {
+    const g = new Arena(800, 'mix')
+    let ms = 0
+    for (let i = 0; i <= hz && !g.round; i++) {
+      const angle = 2 * Math.PI * i / hz
+      const delta = (i < hz * 0.75 ? 850 : 3000) / hz
+      ms += delta
+      g[i ? 'move' : 'down'](264 + 205 * Math.cos(angle), 340 + 205 * Math.sin(angle), ms)
+      step(g, delta / 1000)
+    }
+    step(g, 0.2)
+    assert.equal(g.round, 1)
+  }
+})

@@ -102,7 +102,7 @@ export class Arena {
     return !this.solo && this.time <= 15
   }
   get maxInk() {
-    return this.solo ? 1290 : 1110
+    return (this.solo ? 1290 : 1110) * (1 + this.extension)
   }
   get drawing() {
     return !this.touch && !this.fever && !this.clear
@@ -261,6 +261,9 @@ export class Arena {
   }
   truncate() {
     this.trail = []
+    this.sample = null
+    this.strokeSpeed = 0
+    this.extension = 0.08
     this.ink = 0
   }
   cancel() {
@@ -269,18 +272,29 @@ export class Arena {
     this.truncate()
     this.echo = []
   }
-  down(x, y) {
+  down(x, y, stamp = this.clock * 1000) {
     if (this.ended || this.clear > 0) return
     this.active = true
     this.held = true
     this.queue = []
     this.truncate()
-    this.move(x, y, true)
+    this.move(x, y, stamp, true)
   }
-  move(x, y, start = false) {
+  move(x, y, stamp = this.clock * 1000, start = false) {
     if (!this.held || this.clear > 0) return
     const p = pt(clamp(x, 33, this.w - 33), clamp(y, 120, H - 34))
-    if (!this.drawing) this.queue = []
+    // Use pointer time, not the rabbit's catch-up speed. Keep the longest
+    // allowance until the stroke ends so slowing down cannot pull the tail away.
+    if (this.drawing) {
+      const prev = this.sample
+      if (prev && stamp > prev.stamp) {
+        const dt = (stamp - prev.stamp) / 1000
+        this.strokeSpeed += (dist(prev, p) / dt - this.strokeSpeed) * (1 - Math.exp(-dt / 0.18))
+        const bonus = 0.2 * clamp((this.strokeSpeed - 550) / 600, 0, 1)
+        this.extension = Math.max(this.extension, bonus)
+      }
+      if (!prev || stamp > prev.stamp) this.sample = { ...p, stamp }
+    } else this.queue = []
     const last = this.queue.at(-1)
     if (last && dist(last, p) < 2) return
     // Aim forgiveness during the reversal: pursue a bat touched directly, even
