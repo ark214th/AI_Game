@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no"
+    />
+    <meta name="theme-color" content="#291851" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>ミルルの にじぐるっ！</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        --ink: #331c5b;
+        --unit: 1px;
+        --cream: #fffcf2;
+      }
+      * {
+        box-sizing: border-box;
+        -webkit-select: none;
+        -webkit-user-select: none;
+        user-select: none;
+        touch-action: none;
+        -webkit-tap-highlight-color: transparent;
+        -webkit-touch-callout: none;
+        -webkit-user-drag: none;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      html,
+      body {
+        position: fixed;
+        inset: 0;
+        margin: 0;
+        overflow: hidden;
+        overscroll-behavior: none;
+        width: 100%;
+        height: 100%;
+        background: linear-gradient(#27184b, #4d3d95 55%, #ae89d6);
+        font:
+          900 16px ui-rounded,
+          'Hiragino Maru Gothic ProN',
+          'Hiragino Sans',
+          'Noto Sans CJK JP',
+          sans-serif;
+        text-align: center;
+        color: var(--ink);
+      }
+      #game {
+        position: absolute;
+        overflow: hidden;
+        font-size: calc(var(--unit) * 25);
+        isolation: isolate;
+      }
+      canvas,
+      .screen {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        inset: 0;
+      }
+      canvas {
+        display: block;
+      }
+      button {
+        font: inherit;
+        position: relative;
+        background: linear-gradient(#fff, #fff9da);
+        border: 0.115em solid white;
+        box-shadow:
+          inset 0 -0.145em #f8ceaf,
+          0 0.12em #722f86,
+          0 0.22em 0.35em #1d115877;
+        cursor: pointer;
+        color: var(--ink);
+        line-height: 1.22;
+        padding: 0.65em 1.25em 0.8em;
+        border-radius: 2em;
+        touch-action: manipulation;
+        transition:
+          transform 0.12s,
+          filter 0.14s;
+        letter-spacing: 0.02em;
+        font-weight: 1000;
+        white-space: nowrap;
+      }
+      button:active {
+        transform: translateY(0.11em) scale(0.92) !important;
+        filter: brightness(1.15);
+      }
+      button:focus-visible {
+        outline: 4px solid #ffed65;
+      }
+      svg {
+        width: 1.28em;
+        height: 1.28em;
+        fill: currentColor;
+        vertical-align: middle;
+        margin-top: -0.16em;
+      }
+      .round {
+        width: 2.44em;
+        height: 2.44em;
+        display: grid;
+        place-items: center;
+        padding: 0.09em 0.05em 0.1em;
+      }
+      #help,
+      #audio {
+        position: absolute;
+        top: 5%;
+        font-size: 1.1em;
+      }
+      #help {
+        left: 5%;
+      }
+      #audio {
+        right: 5%;
+      }
+      #help svg {
+        height: 1.43em;
+        width: 1.43em;
+      }
+      .logo {
+        position: absolute;
+        top: 5.7%;
+        left: 50%;
+        transform: translateX(-50%) rotate(-4deg);
+        margin: 0;
+        line-height: 1.1;
+        font-size: 1em;
+        white-space: nowrap;
+      }
+      .logo b {
+        display: inline-block;
+        position: relative;
+        z-index: 1;
+        color: white;
+        letter-spacing: 0.14em;
+        font-size: 1.26em;
+        padding: 0.21em 0.84em 0.35em;
+        border: 0.1em solid var(--cream);
+        border-radius: 2em;
+        background: linear-gradient(#ff9a99, #fb487b);
+        text-shadow: 0 0.07em #ce3563;
+        box-shadow:
+          0 0.13em #3d215b,
+          0 0 0 0.11em #3d215b;
+      }
+      .logo span {
+        display: block;
+        margin-top: -0.04em;
+        font-size: 3.45em;
+        letter-spacing: 0.015em;
+        filter: drop-shadow(0 0.09em #501f73) drop-shadow(0 0.1em 0.02em #26104f77);
+      }
+      .logo i {
+        font-style: normal;
+        display: inline-block;
+        position: relative;
+        color: var(--f);
+        -webkit-text-stroke: 0.042em var(--f);
+        text-shadow: 0 0.06em #b04c91;
+        transform: rotate(var(--a));
+        animation: wiggle 3.2s ease-in-out infinite;
+        animation-delay: var(--delay);
+      }
+      .logo i:before,
+      .logo i:after {
+        content: attr(data-t);
+        color: var(--f);
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        -webkit-text-stroke: 0.32em #351759;
+      }
+      .logo i:after {
+        -webkit-text-stroke: 0.215em #fffcf1;
+      }
+      @keyframes wiggle {
+        0%,
+        16%,
+        100% {
+          translate: 0 0;
+        }
+        8% {
+          translate: 0 -0.065em;
+        }
+      }
+      .pink {
+        background: linear-gradient(#ff99ac, #fe5895 49%, #f83f7a);
+        color: white;
+        text-shadow: 0 0.07em #bc2b67;
+        box-shadow:
+          inset 0 -0.16em #ce2266,
+          inset 0 0.07em #ffcbce,
+          0 0.135em #682657,
+          0 0.31em 0.46em #2a095068;
+        border-color: #fffbdf;
+      }
+      #start {
+        font-size: 1.47em;
+        min-width: 8.4em;
+        padding: 0.28em 1em 0.52em;
+        animation: float 2.2s ease-in-out infinite;
+      }
+      #start svg {
+        width: 0.95em;
+        height: 0.95em;
+        color: #fff491;
+        filter: drop-shadow(0 0.08em #bf3655);
+        margin-right: 0.2em;
+      }
+      @keyframes float {
+        50% {
+          translate: 0 -0.08em;
+        }
+      }
+      .modes {
+        position: absolute;
+        bottom: 6.6%;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 0.86em;
+        white-space: nowrap;
+      }
+      .modes .alt {
+        font-size: 0.86em;
+        min-width: 8.65em;
+        padding: 0.61em 0.65em 0.82em;
+      }
+      .alt svg {
+        color: #524ccd;
+        margin-right: 0.22em;
+      }
+      #tag svg {
+        color: #c73d66;
+      }
+      #tag {
+        order: 2;
+      }
+      #hintTitle {
+        position: absolute;
+        top: 70.3%;
+        width: 100%;
+        color: white;
+        font-size: 1.04em;
+        letter-spacing: 0.035em;
+        text-shadow:
+          0 0.1em #362563,
+          0 0 0.3em #2d1756;
+        -webkit-text-stroke: 0.04em;
+      }
+      #hud {
+        pointer-events: none;
+      }
+      .hudGroup {
+        display: flex;
+        align-items: center;
+        gap: 0.52em;
+        position: absolute;
+        top: 2.8%;
+        height: 2.4em;
+        font-variant-numeric: tabular-nums;
+      }
+      #left {
+        left: 4.8%;
+      }
+      #right {
+        right: 4.8%;
+      }
+      #pause {
+        pointer-events: auto;
+        font-size: 0.95em;
+      }
+      .meter {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.25em;
+        padding: 0.12em 0.54em 0.22em 0.38em;
+        min-height: 1.91em;
+        border-radius: 1.2em;
+        background: #211542b8;
+        color: white;
+        border: 0.085em solid #ffffff47;
+        font-size: 1.08em;
+      }
+      .meter svg {
+        color: #ffd64e;
+        width: 1.15em;
+        height: 1.15em;
+        margin: 0;
+      }
+      #clock svg {
+        color: #93f9ff;
+      }
+      #clock.low,
+      #clock.low svg {
+        color: #ffb09c;
+      }
+      #clock.low {
+        background: #711c4e;
+        animation: tick 1s ease-out infinite;
+      }
+      @keyframes tick {
+        0% {
+          transform: scale(1.12);
+        }
+        24%,
+        100% {
+          transform: scale(1);
+        }
+      }
+      #task {
+        position: absolute;
+        top: 2.35%;
+        left: 50%;
+        transform: translateX(-50%);
+        height: 2.47em;
+        border-radius: 2em;
+        background: linear-gradient(white, #fff6ce);
+        border: 0.12em solid white;
+        padding: 0 0.99em 0.15em;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.34em;
+        white-space: nowrap;
+        box-shadow:
+          inset 0 -0.13em #ebc3af,
+          0 0.16em #240c55aa;
+        font-weight: 1000;
+      }
+      #task strong {
+        color: #c62778;
+        font-size: 1.54em;
+        line-height: 1.1;
+        letter-spacing: 0.01em;
+      }
+      #task small {
+        font-size: 0.89em;
+      }
+      #task.boost {
+        background: linear-gradient(#fff6a7, #ffcd43);
+        box-shadow:
+          0 0 1em #ff9e59a1,
+          inset 0 -0.14em #fd8d50;
+      }
+      #task.boost strong {
+        font-size: 1.12em;
+        color: #8f3258;
+      }
+      #sub {
+        position: absolute;
+        bottom: 2.35%;
+        width: 100%;
+        opacity: 1;
+        transition: opacity 0.25s;
+        pointer-events: none;
+      }
+      #sub span {
+        font-size: 0.87em;
+        display: inline-block;
+        color: white;
+        padding: 0.37em 1.13em 0.52em;
+        border-radius: 2em;
+        background: #281556dd;
+        letter-spacing: 0.015em;
+      }
+      #sub b {
+        color: #ffe66e;
+      }
+      #dialog {
+        background: #1c0d44a6;
+        display: grid;
+        place-items: center;
+        z-index: 4;
+      }
+      .panel {
+        position: relative;
+        isolation: isolate;
+        background: linear-gradient(#fffcfa, #fff2d8);
+        border: 0.26em solid #fff;
+        border-radius: 2.1em;
+        max-width: 94%;
+        min-width: 19em;
+        padding: 1.12em 1.5em 1.3em;
+        box-shadow:
+          0 0.4em #c99bd9,
+          0 0.66em 1.8em #210f5f99;
+        animation: appear 0.26s cubic-bezier(0.22, 1.6, 0.5, 1);
+      }
+      @keyframes appear {
+        from {
+          opacity: 0;
+          transform: translateY(0.45em) scale(0.84);
+        }
+      }
+      .panel h2 {
+        margin: 0;
+        font-size: 1.43em;
+      }
+      .panel p {
+        font-size: 0.95em;
+        line-height: 1.7;
+        margin: 0.65em 0;
+      }
+      .panel em {
+        color: #c52d6c;
+        font-style: normal;
+      }
+      .panel button {
+        font-size: 0.95em;
+        padding: 0.6em 1.1em 0.8em;
+      }
+      .panel footer {
+        display: flex;
+        justify-content: center;
+        gap: 0.7em;
+        margin-top: 1em;
+      }
+      .panel .big {
+        font-size: 2.1em;
+        color: #ed337f;
+        line-height: 1.24;
+      }
+      .panel .best {
+        display: inline-block;
+        background: #ffd865;
+        border-radius: 2em;
+        color: #73394c;
+        padding: 0.11em 0.81em 0.23em;
+        margin: 0.3em 0;
+        font-size: 0.78em;
+      }
+      #rotate {
+        position: fixed;
+        inset: 0;
+        background: #342168;
+        color: ivory;
+        display: grid;
+        place-items: center;
+        font-size: clamp(17px, 5vw, 28px);
+        z-index: 10;
+      }
+      #rotate span {
+        display: block;
+        font-size: 4em;
+        color: #ffed91;
+      }
+      #safe {
+        position: fixed;
+        visibility: hidden;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+          env(safe-area-inset-left);
+      }
+      @media (max-height: 490px) {
+        .round {
+          min-height: 42px;
+          min-width: 42px;
+        }
+        .modes .alt {
+          min-height: 39px;
+        }
+        .panel button {
+          min-height: 40px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="safe"></div>
+    <main id="game">
+      <canvas id="field"></canvas>
+      <section id="title" class="screen">
+        <button id="help" class="round" aria-label="あそびかた">?</button>
+        <button id="audio" class="round" aria-label="おと"></button>
+        <h1 class="logo"><b>ミルルの</b><span id="letters"></span></h1>
+        <div id="hintTitle">にじで かこんで、おにを やっつけよう！</div>
+        <div class="modes">
+          <button class="alt" id="practice">わの れんしゅう</button
+          ><button id="start" class="pink">あそぶ</button
+          ><button class="alt" id="tag">タッチおに</button>
+        </div>
+      </section>
+      <section id="hud" class="screen" hidden>
+        <div class="hudGroup" id="left">
+          <div class="meter"><span id="star"></span><span id="score">0</span></div>
+        </div>
+        <div id="task"><strong></strong><small></small></div>
+        <div id="sub"><span></span></div>
+        <div class="hudGroup" id="right">
+          <div class="meter" id="clock"><span id="watch"></span><span id="time">60</span></div>
+          <button id="pause" class="round" aria-label="おやすみ"></button>
+        </div>
+      </section>
+      <section class="screen" id="dialog" hidden></section>
+    </main>
+    <div id="rotate" hidden>
+      <div><span>↻</span>よこに してね</div>
+    </div>
+    <script type="module" src="play.js"></script>
+  </body>
+</html>
